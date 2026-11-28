@@ -288,11 +288,21 @@ async function fetchRows(limit) {
 }
 
 // ===================== 报数 =====================
-async function buildPred(env, pick) {
+// 按"当前命中率排名"取算法（不受 TOP8 数组顺序变化影响）
+async function algoByRank(env, rank) {
+  const rows = await fetchRows(200);
+  if (rows.length < 50) return TOP8[0];
+  const scored = TOP8.map(a => ({ a, h50: backtest(a, rows, 50), h27: backtest(a, rows, 27) }));
+  scored.sort((x, y) => (y.h50 - x.h50) || (y.h27 - x.h27));
+  const idx = Math.max(1, Math.min(8, rank || 1)) - 1;
+  return (scored[idx] || scored[0]).a;
+}
+
+async function buildPred(env, rank) {
   const rows = await fetchRows(1000);
   if (rows.length < 50) return null;
   const last = rows[rows.length - 1];
-  const algo = TOP8[Math.max(0, Math.min(7, (pick || 1) - 1))];
+  const algo = await algoByRank(env, rank);
 
   const qh = last.p + 1;
   const kill = A4[exclPair(algo, qh, last)];
@@ -301,7 +311,7 @@ async function buildPred(env, pick) {
   combo.forEach(c => nums.push(...codes[c]));
   nums.sort((a, b) => a - b);
 
-  return { qh, kill, combo, codes, nums, last, pick: pick || 1 };
+  return { qh, kill, combo, codes, nums, last, pick: rank || 1 };
 }
 
 // 结算某人未判定的那期（如果已开奖）
@@ -351,12 +361,14 @@ function formatText(pred, stats) {
 
 async function buildReport(env, uid) {
   const conf = await kvGet(env, 'CONF', 'conf', {});
-  let pick = conf.pick || 1;
+  let rank = conf.pick || 1;
   if (uid && uid !== ADMIN_ID) {
     const users = await kvGet(env, 'USERS', 'all', {});
-    if (users[uid] && users[uid].pick) pick = users[uid].pick;
+    const u = users[uid] || {};
+    if (u.rank) rank = u.rank;
+    else if (u.pick) rank = u.pick;
   }
-  const pred = await buildPred(env, pick);
+  const pred = await buildPred(env, rank);
   if (!pred) return null;
   const stats = uid ? ((await kvGet(env, 'USERS', 'all', {}))[uid] || {}).stats : await kvGet(env, 'STATS', 'stats', {});
   return { text: formatText(pred, stats || {}), pred };
@@ -468,7 +480,7 @@ async function handle(env, msg) {
 
   if (cmd === '/top8') {
     if (!active) { await send(cid, `❌ 未激活或已过期`); return; }
-    const pick = (me && me.pick) || 1;
+    const pick = (me && me.rank) || (me && me.pick) || 1;
     const rows2 = await fetchRows(200);
 
     // 每组现场回测
@@ -483,14 +495,15 @@ async function handle(env, msg) {
     scored.sort((x, y) =>
       (y.h50 - x.h50) || (y.h27 - x.h27) || (y.h10 - x.h10) || (x.i - y.i));
 
-    const pickRank = scored.findIndex(s => s.i + 1 === pick) + 1;
-    const lines = [`你的算法：第 ${pickRank} 名`, '', '按命中率排行：'];
+    const rank = Math.max(1, Math.min(8, pick));
+    const lines = [`你的算法：命中率第 ${rank} 名`, '', '按命中率排行：'];
 
     const btns = [];
-    scored.forEach((s, rank) => {
-      const mark = (s.i + 1 === pick) ? '👉' : '  ';
-      lines.push(`${mark}${rank + 1}.  10期 ${(s.h10 * 100).toFixed(0)}% ｜ 27期 ${(s.h27 * 100).toFixed(0)}% ｜ 50期 ${(s.h50 * 100).toFixed(0)}%`);
-      btns.push({ text: String(rank + 1), callback_data: 'use:' + (s.i + 1) });
+    scored.forEach((s, idx) => {
+      const rankNo = idx + 1;
+      const mark = (rankNo === rank) ? '👉' : '  ';
+      lines.push(`${mark}${rankNo}.  10期 ${(s.h10 * 100).toFixed(0)}% ｜ 27期 ${(s.h27 * 100).toFixed(0)}% ｜ 50期 ${(s.h50 * 100).toFixed(0)}%`);
+      btns.push({ text: String(rankNo), callback_data: 'use:' + rankNo });   // 传排名
     });
 
     lines.push('', '点下面按钮切换：');
@@ -507,11 +520,11 @@ async function handle(env, msg) {
       const conf = await kvGet(env, 'CONF', 'conf', {});
       conf.pick = n;
       await kvPut(env, 'CONF', 'conf', conf);
-      await send(cid, `✅ 默认算法设为第 ${n} 名`);
+      await send(cid, `✅ 默认算法设为命中率第 ${n} 名`);
     } else {
-      users[uid] = Object.assign({}, me, { pick: n });
+      users[uid] = Object.assign({}, me, { rank: n });
       await kvPut(env, 'USERS', 'all', users);
-      await send(cid, `✅ 你的算法已切换到第 ${n} 名`);
+      await send(cid, `✅ 已切换到命中率第 ${n} 名`);
     }
     return;
   }
@@ -831,7 +844,7 @@ export default {
           const uid = String(cq.from.id);
           const data = cq.data || '';
           if (data.startsWith('use:')) {
-            const n = Math.max(1, Math.min(8, parseInt(data.split(':')[1], 10)));
+            const n = Math.max(1, Math.min(8, parseInt(data.split(':')[1], 10)));   // 这里的 n 就是排名
             const users = await kvGet(env, 'USERS', 'all', {});
             const me = users[uid];
             const isAdmin = uid === ADMIN_ID;
@@ -842,7 +855,7 @@ export default {
                 conf.pick = n;
                 await kvPut(env, 'CONF', 'conf', conf);
               } else {
-                users[uid] = Object.assign({}, me, { pick: n });
+                users[uid] = Object.assign({}, me, { rank: n });
                 await kvPut(env, 'USERS', 'all', users);
               }
               await tg('answerCallbackQuery', { callback_query_id: cq.id, text: '✅ 已切换' });
