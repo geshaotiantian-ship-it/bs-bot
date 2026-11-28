@@ -56,6 +56,7 @@ const HELP = `📖 会员使用手册
 /tingzhi   停止推送，战绩保留不清零
 /baoshu    再发一次，继续接着推
 /my        看到期时间 + 累计战绩
+/reset     战绩清零，重新开始
 /help      看这份手册
 
 ━━━━━━━━━━━━━━
@@ -87,6 +88,7 @@ const ADMIN_HELP = `🔧 管理员命令
   /ban ID 天数     封禁（0=永久）
   /unban ID       解封
   /banned         封禁名单
+  /reset ID       重置某人战绩
 
 算法
   /top8           命中率前 8
@@ -475,6 +477,26 @@ async function handle(env, msg) {
       pending: { qh: pred0.qh, kill: pred0.kill, combo: pred0.combo, codes: pred0.codes }
     });
     await kvPut(env, 'USERS', 'all', users);
+    return;
+  }
+
+  if (cmd === '/reset' || cmd === '/cz') {
+    if (!active) { await send(cid, '❌ 未激活或已过期'); return; }
+    // 管理员带参数可重置别人
+    if (isAdmin && args.length > 0) {
+      const target = args[0].trim();
+      const tu = users[target];
+      if (!tu) { await send(cid, '该 ID 不存在'); return; }
+      tu.stats = {};
+      tu.pending = null;
+      users[target] = tu;
+      await kvPut(env, 'USERS', 'all', users);
+      await send(cid, `✅ 已重置 ${target} 的战绩`);
+      return;
+    }
+    users[uid] = Object.assign({}, me || {}, { stats: {}, pending: null });
+    await kvPut(env, 'USERS', 'all', users);
+    await send(cid, '✅ 战绩已清零\n从下一期开奖重新开始计算');
     return;
   }
 
