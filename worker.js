@@ -14,7 +14,7 @@
  */
 
 // ===================== 配置 =====================
-const TOKEN = '9149004204:AAGg8dYC8CMzgNMXD6jaKfQ2Puvm8nrS9e8';
+const TOKEN = '__BOT_TOKEN__';   // 部署时由 secret 注入
 const ADMIN_ID = '8245872343';
 const CONTACT = '@beiqiuovo';
 const CHANNEL = '@beqiu';

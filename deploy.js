@@ -4,7 +4,9 @@ const path = require('path');
 
 const TOKEN = process.env.CF_TOKEN;
 const ACC = process.env.CF_ACCOUNT;
+const BOT = process.env.BOT_TOKEN;
 if (!TOKEN || !ACC) { console.error('缺少 CF_TOKEN 或 CF_ACCOUNT'); process.exit(1); }
+if (!BOT) { console.error('缺少 BOT_TOKEN'); process.exit(1); }
 
 const KV = {
   CARDS: 'f14de95a0f534d47879aaecfb127fbfd',
@@ -23,8 +25,8 @@ const block = 'const TOP8 = [\n' + lines.join(',\n') + '\n];';
 const wp = path.join(__dirname, 'worker.js');
 let src = fs.readFileSync(wp, 'utf8');
 src = src.replace(/const TOP8 = \[[\s\S]*?\n\];/, block);
-fs.writeFileSync(wp, src);
-console.log('已更新 worker.js');
+src = src.replace('__BOT_TOKEN__', BOT);      // 部署时才注入真 token
+console.log('已更新 worker.js（token 已注入）');
 
 (async () => {
   const boundary = '----gh' + Math.random().toString(36).slice(2);

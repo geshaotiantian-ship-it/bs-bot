@@ -24,3 +24,4 @@ jobs:
         env:
           CF_TOKEN: ${{ secrets.CF_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CF_ACCOUNT }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
