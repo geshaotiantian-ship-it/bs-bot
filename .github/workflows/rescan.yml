@@ -6,6 +6,11 @@ on:
     - cron: '*/10 * * * *'
   workflow_dispatch:      # 也可以手动点一下触发
 
+# 同一时间只跑一个，新的触发会取消旧的，避免堆积
+concurrency:
+  group: rescan
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
