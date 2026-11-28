@@ -183,14 +183,14 @@ const ab_of = (a, b, c) => {
 
 // 前 8 名（离线扫描结果，命中率 96/94%）
 const TOP8 = [
-  { p0: 8, p1: 7, m: 18, mod: 35, lo: 0.155, hi: 0.404, acc: 100.0 },
-  { p0: 0, p1: 13, m: 14, mod: 38, lo: 0.427, hi: 0.635, acc: 98.0 },
-  { p0: 1, p1: 1, m: 3, mod: 28, lo: 0.628, hi: 0.765, acc: 98.0 },
-  { p0: 1, p1: 1, m: 22, mod: 32, lo: 0.486, hi: 0.603, acc: 98.0 },
-  { p0: 1, p1: 9, m: 9, mod: 37, lo: 0.126, hi: 0.367, acc: 98.0 },
-  { p0: 1, p1: 12, m: 9, mod: 37, lo: 0.126, hi: 0.367, acc: 98.0 },
-  { p0: 4, p1: 5, m: 13, mod: 36, lo: 0.592, hi: 0.733, acc: 98.0 },
-  { p0: 4, p1: 11, m: 2, mod: 26, lo: 0.726, hi: 0.913, acc: 98.0 }
+  { p0: 7, p1: 10, m: 18, mod: 32, lo: 0.158, hi: 0.294, acc: 100.0 },
+  { p0: 8, p1: 1, m: 15, mod: 33, lo: 0.194, hi: 0.372, acc: 100.0 },
+  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.506, hi: 0.747, acc: 98.0 },
+  { p0: 0, p1: 7, m: 23, mod: 28, lo: 0.197, hi: 0.359, acc: 98.0 },
+  { p0: 1, p1: 0, m: 10, mod: 26, lo: 0.183, hi: 0.316, acc: 98.0 },
+  { p0: 1, p1: 2, m: 7, mod: 30, lo: 0.481, hi: 0.644, acc: 98.0 },
+  { p0: 1, p1: 11, m: 21, mod: 36, lo: 0.157, hi: 0.297, acc: 98.0 },
+  { p0: 3, p1: 1, m: 8, mod: 33, lo: 0.298, hi: 0.464, acc: 98.0 }
 ];
 
 function exclPair(algo, P, pv) {
@@ -294,8 +294,11 @@ async function fetchRows(limit) {
 async function algoByRank(env, rank) {
   const rows = await fetchRows(200);
   if (rows.length < 50) return TOP8[0];
-  const scored = TOP8.map(a => ({ a, h50: backtest(a, rows, 50), h27: backtest(a, rows, 27) }));
-  scored.sort((x, y) => (y.h50 - x.h50) || (y.h27 - x.h27));
+  const scored = TOP8.map(a => {
+    const h10 = backtest(a, rows, 10), h27 = backtest(a, rows, 27), h50 = backtest(a, rows, 50);
+    return { a, h10, h27, h50, score: h10 * 0.35 + h27 * 0.27 + h50 * 0.38 };
+  });
+  scored.sort((x, y) => (y.score - x.score) || (y.h50 - x.h50));
   const idx = Math.max(1, Math.min(8, rank || 1)) - 1;
   return (scored[idx] || scored[0]).a;
 }
@@ -513,9 +516,9 @@ async function handle(env, msg) {
       return { a, i, h10, h27, h50 };
     });
 
-    // 按命中率从高到低排（50期 → 27期 → 10期）
-    scored.sort((x, y) =>
-      (y.h50 - x.h50) || (y.h27 - x.h27) || (y.h10 - x.h10) || (x.i - y.i));
+    // 按综合分排（10期×0.35 + 27期×0.27 + 50期×0.38）
+    scored.forEach(s => { s.score = s.h10 * 0.35 + s.h27 * 0.27 + s.h50 * 0.38; });
+    scored.sort((x, y) => (y.score - x.score) || (y.h50 - x.h50) || (x.i - y.i));
 
     const rank = Math.max(1, Math.min(8, pick));
     const lines = [`你的算法：命中率第 ${rank} 名`, '', '按命中率排行：'];
