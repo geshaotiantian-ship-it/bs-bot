@@ -362,18 +362,18 @@ function formatText(pred, stats) {
 }
 
 async function buildReport(env, uid) {
+  // 只在一次调用里读一遍 KEY（原来读两次）
+  const users = await kvGet(env, 'USERS', 'all', {});
   const conf = await kvGet(env, 'CONF', 'conf', {});
   let rank = conf.pick || 1;
+  const u = (uid && users[uid]) || {};
   if (uid && uid !== ADMIN_ID) {
-    const users = await kvGet(env, 'USERS', 'all', {});
-    const u = users[uid] || {};
     if (u.rank) rank = u.rank;
     else if (u.pick) rank = u.pick;
   }
   const pred = await buildPred(env, rank);
   if (!pred) return null;
-  const stats = uid ? ((await kvGet(env, 'USERS', 'all', {}))[uid] || {}).stats : await kvGet(env, 'STATS', 'stats', {});
-  return { text: formatText(pred, stats || {}), pred };
+  return { text: formatText(pred, u.stats || {}), pred };
 }
 
 // ===================== 命令 =====================
@@ -760,7 +760,8 @@ async function pushAll(env) {
   const latest = rows[rows.length - 1];
 
   const users = await kvGet(env, 'USERS', 'all', {});
-  const bans = await kvGet(env, 'CONF', 'bans', {});
+  const conf0 = await kvGet(env, 'CONF', 'conf', {});
+  const bans = conf0.bans || {};
   let judged = 0;
   let lastJudgedErr = '';
 
@@ -790,7 +791,7 @@ async function pushAll(env) {
     return daysLeft(u.expire) >= 0;
   });
 
-  const conf = await kvGet(env, 'CONF', 'conf', {});
+  const conf = conf0;
   const preds = {};
   let sent = 0;
 
@@ -809,11 +810,9 @@ async function pushAll(env) {
     } catch (e) { }
   }
 
-  // 只有真的发生变化才写 KV（免费额度 1000 写/天，避免空转消耗）
-  if (judged > 0 || sent > 0 || conf.lastPush !== latest.p) {
+  // 只写 USERS（有变化时），CONF 不再写，省一半额度
+  if (judged > 0 || sent > 0) {
     await kvPut(env, 'USERS', 'all', users);
-    conf.lastPush = latest.p;
-    await kvPut(env, 'CONF', 'conf', conf);
   }
   return 'judged ' + judged + ' / pushed ' + sent + (lastJudgedErr ? ' | ' + lastJudgedErr : '');
 }
