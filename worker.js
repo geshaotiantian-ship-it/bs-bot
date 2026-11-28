@@ -720,7 +720,7 @@ function isClosed() {
 async function pushAll(env) {
   if (isClosed()) return 'closed';
 
-  const rows = await fetchRows(30);
+  const rows = await fetchRows(200);      // 多拉一些，防止停盘后找不到待判定的期
   if (!rows.length) return 'nodata';
   const latest = rows[rows.length - 1];
 
@@ -735,7 +735,12 @@ async function pushAll(env) {
     if (!u.pending) continue;
     if (latest.p < u.pending.qh) continue;          // 还没开
     const actual = rows.filter(r => r.p === u.pending.qh)[0];
-    if (!actual) { lastJudgedErr = 'no-data:' + u.pending.qh; continue; }
+    if (!actual) {
+      // 数据里找不到（停盘太久），放弃这期，避免永久卡住
+      if (latest.p - u.pending.qh > 300) u.pending = null;
+      lastJudgedErr = 'no-data:' + u.pending.qh;
+      continue;
+    }
     const kind = judge(u.pending, actual.s);
     u.stats = updateStats(u.stats || {}, kind);
     u.pending = null;
