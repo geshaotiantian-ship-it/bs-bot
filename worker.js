@@ -481,7 +481,7 @@ async function handle(env, msg) {
   }
 
   if (cmd === '/reset' || cmd === '/cz') {
-    if (!active) { await send(cid, '❌ 未激活或已过期'); return; }
+    // 任何人都能重置自己（不需要是付费用户）
     // 管理员带参数可重置别人
     if (isAdmin && args.length > 0) {
       const target = args[0].trim();
