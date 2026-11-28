@@ -2,8 +2,8 @@ name: rescan-worker
 
 on:
   schedule:
-    # UTC 时间，对应北京时间 9/11/13/15/17 点
-    - cron: '0 1,3,5,7,9 * * *'
+    # 每小时整点跑一次（UTC 整点 = 北京整点）
+    - cron: '0 * * * *'
   workflow_dispatch:      # 也可以手动点一下触发
 
 jobs:
