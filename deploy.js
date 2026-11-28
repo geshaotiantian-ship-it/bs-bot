@@ -1,0 +1,56 @@
+// 读取 top8_full.json → 改写 worker.js 的 TOP8 → 部署到 Cloudflare
+const fs = require('fs');
+const path = require('path');
+
+const TOKEN = process.env.CF_TOKEN;
+const ACC = process.env.CF_ACCOUNT;
+if (!TOKEN || !ACC) { console.error('缺少 CF_TOKEN 或 CF_ACCOUNT'); process.exit(1); }
+
+const KV = {
+  CARDS: 'f14de95a0f534d47879aaecfb127fbfd',
+  USERS: '09d178bb58114755a9d7ad8803c2185a',
+  STATS: 'c6fc4f873fcb4b6c84736c20fbe4dce2',
+  CONF:  'addb6743431040308eadba6ed21effd3',
+};
+
+const top = JSON.parse(fs.readFileSync(path.join(__dirname, 'top8_full.json'), 'utf8'));
+console.log('扫描结果前 3：', top.slice(0, 3).map(a => a.acc + '%').join(', '));
+
+const lines = top.map(a =>
+  `  { p0: ${a.p0}, p1: ${a.p1}, m: ${a.m}, mod: ${a.mod}, lo: ${a.lo.toFixed(3)}, hi: ${a.hi.toFixed(3)}, acc: ${a.acc.toFixed(1)} }`);
+const block = 'const TOP8 = [\n' + lines.join(',\n') + '\n];';
+
+const wp = path.join(__dirname, 'worker.js');
+let src = fs.readFileSync(wp, 'utf8');
+src = src.replace(/const TOP8 = \[[\s\S]*?\n\];/, block);
+fs.writeFileSync(wp, src);
+console.log('已更新 worker.js');
+
+(async () => {
+  const boundary = '----gh' + Math.random().toString(36).slice(2);
+  const meta = {
+    main_module: 'worker.js',
+    compatibility_date: '2024-11-01',
+    bindings: Object.entries(KV).map(([name, id]) => ({ type: 'kv_namespace', name, namespace_id: id })),
+  };
+  const body =
+    `--${boundary}\r\nContent-Disposition: form-data; name="metadata"\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(meta)}\r\n` +
+    `--${boundary}\r\nContent-Disposition: form-data; name="worker.js"; filename="worker.js"\r\nContent-Type: application/javascript+module\r\n\r\n` +
+    src +
+    `\r\n--${boundary}--\r\n`;
+
+  const res = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${ACC}/workers/scripts/li`,
+    {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${TOKEN}`,
+        'Content-Type': `multipart/form-data; boundary=${boundary}`,
+      },
+      body,
+    }
+  );
+  const j = await res.json();
+  if (!j.success) { console.error('部署失败', JSON.stringify(j.errors)); process.exit(1); }
+  console.log('✅ 部署成功');
+})();

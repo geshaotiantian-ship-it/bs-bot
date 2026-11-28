@@ -1,0 +1,873 @@
+/**
+ * 悲秋伤春 · 卡密报数机器人（Cloudflare Worker 版）
+ * =====================================================
+ * 免费、免实名、24 小时在线。
+ *
+ * 部署：Cloudflare Dashboard → Workers & Pages → Create Worker
+ *       → 粘贴本文件全部内容 → 绑定 KV → 设置 webhook + cron
+ *
+ * KV 需要建四个，绑定名必须一致：
+ *   CARDS  卡密
+ *   USERS  用户
+ *   STATS  战绩
+ *   CONF   配置
+ */
+
+// ===================== 配置 =====================
+const TOKEN = '9149004204:AAGg8dYC8CMzgNMXD6jaKfQ2Puvm8nrS9e8';
+const ADMIN_ID = '8245872343';
+const CONTACT = '@beiqiuovo';
+const CHANNEL = '@beqiu';
+const BRAND = '悲秋伤春 · 亿组扫描';
+const WELCOME = `👋 欢迎使用。购买卡密联系：${CONTACT}\n输入 /code 你的卡密 激活。\n发送 /help 查看使用说明。`;
+const HELP = `📖 使用说明
+
+━━━━━━━━━━━━━━
+为什么每天的数字会变
+━━━━━━━━━━━━━━
+每期开奖后，程序会重新回测最近 50 期，
+挑出当下最准的一组算法，再算下一期。
+所以每期的杀号不一定相同。
+
+━━━━━━━━━━━━━━
+① 激活
+━━━━━━━━━━━━━━
+购买卡密联系 ${CONTACT}
+发送：/code 你的卡密
+例：/code BQ8K2M9XQ4AB
+
+━━━━━━━━━━━━━━
+② 查一次（不累计战绩）
+━━━━━━━━━━━━━━
+/now
+立刻回一条本期预测，
+不会自动推，战绩也不会涨。
+
+━━━━━━━━━━━━━━
+③ 开始连续报（战绩累计）
+━━━━━━━━━━━━━━
+/baoshu
+立刻来一期，之后每期开奖自动推给你。
+每推一次，战绩中的「共 X 期」就 +1，
+中的算中，挂的算挂。
+
+━━━━━━━━━━━━━━
+④ 停止
+━━━━━━━━━━━━━━
+/tingzhi
+不再自动推，战绩停在当前数字，
+不清零。想继续再发 /baoshu。
+
+━━━━━━━━━━━━━━
+⑤ 看战绩
+━━━━━━━━━━━━━━
+/my
+到期时间 + 累计战绩：
+共几期、中几期、挂几期、
+最大连中、最大连挂、
+特码中／双组中／单挑中。
+
+━━━━━━━━━━━━━━
+⑥ 挑算法
+━━━━━━━━━━━━━━
+/top8
+列出 8 组算法的真实回测命中率，
+按高低排好，点按钮直接切。
+
+━━━━━━━━━━━━━━
+⑦ 到期续费
+━━━━━━━━━━━━━━
+再买一张卡，/code 激活，
+剩余天数会叠加，不会清零。
+
+━━━━━━━━━━━━━━
+注意
+━━━━━━━━━━━━━━
+· 每天 19:00~19:33 封盘，不推送
+· 到期自动停止推送
+· 报数仅供参考，自负盈亏`;
+
+const ADMIN_HELP = `🔧 管理员命令
+
+卡密
+  /gen 天数 数量   生成（例 /gen 30 5）
+  /cards          查卡密状态
+
+用户
+  /users          订阅用户与到期
+  /visitors       来过机器人的所有人
+  /shangci ID 天数 直接开通（例 /shangci 8245872343 30）
+  /ban ID 天数     封禁（0=永久）
+  /unban ID       解封
+  /banned         封禁名单
+
+算法
+  /top8           命中率前 8
+  /use N          设默认算法
+
+推送
+  /baoshu         开始自动报数
+  /tingzhi        停止报数（战绩保留）
+  /push           手动推一期`;
+
+// ===================== 算法（与 悲秋伤春报数.py 同源）=====================
+const A4 = ['小双', '小单', '大双', '大单'];
+const M32 = 0xFFFFFFFF;
+const COMBO_MAP = { '大双': ['大单', '小双'], '小单': ['小双', '大单'], '大单': ['大双', '小单'], '小双': ['小单', '大双'] };
+const CODE_MAP = { '大双': [16, 18], '大单': [15, 17], '小单': [11, 9], '小双': [12, 10] };
+const CLASS_POOL = { '大双': [14, 16, 18, 20, 22, 24, 26], '大单': [15, 17, 19, 21, 23, 25, 27], '小双': [0, 2, 4, 6, 8, 10, 12], '小单': [1, 3, 5, 7, 9, 11, 13] };
+
+const cls_of = s => (s >= 14 ? '大' : '小') + (s % 2 ? '单' : '双');
+
+const imul = (a, b) => Math.imul(a | 0, b | 0) >>> 0;
+
+const PRNG = [
+  s => { let x = (s + 0x6D2B79F5) | 0; let t = Math.imul(x ^ (x >>> 15), x | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; },
+  s => { let x = (s | 0) || 2463534242; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return (x >>> 0) / 4294967296; },
+  s => ((1664525 * (s | 0) + 1013904223) >>> 0) / 4294967296,
+  s => { let z = (s + 0x9E3779B9) | 0; z = Math.imul(z ^ (z >>> 16), 0x85EBCA6B); z = Math.imul(z ^ (z >>> 13), 0xC2B2AE35); return ((z ^ (z >>> 16)) >>> 0) / 4294967296; },
+  s => { let h = Math.imul((s | 0) ^ 0x27D4EB2F, 2654435761); h ^= h >>> 15; return (h >>> 0) / 4294967296; },
+  s => { let h = (s ^ 61) ^ (s >>> 16); h = (h + (h << 3)) >>> 0; h ^= h >>> 4; h = Math.imul(h, 0x27d4eb2d); h ^= h >>> 15; return (h >>> 0) / 4294967296; },
+  s => { let h = (s ^ 0x5bd1e995) | 0; h = (Math.imul(h, 65599) + ((h >>> 13) ^ (h << 6))) >>> 0; h ^= h >>> 11; return (h >>> 0) / 4294967296; },
+  s => { let x = (s ^ 0x9E3779B9) | 0; x ^= x >>> 15; x = Math.imul(x, 0x2545F491); x ^= x >>> 13; x = Math.imul(x, 0x85EBCA6B); x ^= x >>> 16; return (x >>> 0) / 4294967296; },
+  s => { let h = (s ^ 0x811c9dc5) | 0; h = Math.imul(h ^ (h >>> 16), 0x01000193); h = Math.imul(h ^ (h >>> 13), 0x01000193); return (h >>> 0) / 4294967296; },
+  s => { let h = (s + 0x7ed55d16) | 0; h = (h + (h << 12)) | 0; h = (h ^ 0xc761c23c) ^ (h >>> 19); h = (h + (h << 5)) | 0; h = (h ^ 0x165667b1) ^ (h >>> 13); return (h >>> 0) / 4294967296; }
+];
+const PRNG_NAME = ['mulberry', 'xorshift', 'lcg', 'splitmix', 'hash32', 'wang', 'sdbm', 'xorwow', 'fnv1a', 'jenkins'];
+
+const SD = [
+  (P, pv) => P,
+  (P, pv) => P % 1000 + 1,
+  (P, pv) => (P ^ imul(pv.s, 7919)) | 0,
+  (P, pv) => (P + pv.s * 31) | 0,
+  (P, pv) => ((P >>> 3) ^ imul(pv.s, 2654435761)) | 0,
+  (P, pv) => imul(P, 2654435761) | 0,
+  (P, pv) => ((P + pv.s * pv.s) ^ imul(pv.a || 1, 40503)) | 0,
+  (P, pv) => P % 10000,
+  (P, pv) => ((P >>> 5) + (pv.s << 3)) | 0,
+  (P, pv) => (P ^ imul(pv.a + pv.b + pv.c, 2654435761)) | 0,
+  (P, pv) => imul(P + pv.s, 0x9E3779B1) | 0,
+  (P, pv) => (P * 31 + pv.s * 17 + pv.b * 7 + pv.c * 3) | 0,
+  (P, pv) => (P ^ imul(pv.s, 0x9E3779B1)) | 0,
+  (P, pv) => ((P % 7777 + 1) ^ (pv.s >>> 0 << 4)) | 0
+];
+
+const sc = tp => (tp === 0 ? 0.44 : tp === 1 ? 0.40 : 0.39);
+const ML = [
+  (pv, tp) => pv.s * pv.ab * Math.PI * sc(tp),
+  (pv) => pv.s * pv.ab,
+  (pv) => pv.s * 3.14,
+  (pv) => (pv.s + pv.ab) * Math.PI,
+  (pv, tp) => pv.s * pv.s * pv.ab * sc(tp),
+  (pv) => (pv.s % 10 + 1) * pv.ab * Math.PI,
+  (pv, tp) => (pv.a + 1) * (pv.b + 1) * (pv.c + 1) * sc(tp),
+  (pv) => pv.s * (pv.a + 1) * 3.14159,
+  (pv) => (pv.s + pv.ab) * pv.ab * Math.PI,
+  (pv, tp) => pv.s * (pv.c + 1) * sc(tp),
+  (pv) => (pv.a + pv.b + pv.c) * 3.14 * (1 + pv.s / 27),
+  (pv, tp) => (pv.s * 7 + pv.ab * 3) * sc(tp),
+  (pv) => pv.s * pv.ab * (pv.a + 2),
+  (pv) => (pv.s + pv.ab + pv.a) * 3.14159,
+  (pv) => pv.s * (pv.b + 1) * (pv.c + 1),
+  (pv) => (pv.s * pv.s + pv.ab) * 3.14,
+  (pv) => pv.ab * (pv.a + pv.b + pv.c + 1) * 3.14159,
+  (pv) => (pv.s % 14 + 1) * pv.ab,
+  (pv) => pv.s * pv.ab * (pv.c + 1) * 0.5,
+  (pv) => (pv.s + pv.a * 10 + pv.b) * 3.14159,
+  (pv) => (pv.s * 3 + pv.ab * 7) * (pv.a + 1),
+  (pv) => (pv.s + 1) * (pv.ab + 1) * 3.14159,
+  (pv) => pv.s * pv.ab * (pv.b + 2) * 1.57,
+  (pv, tp) => (pv.s * pv.s + pv.ab * 5) * sc(tp)
+];
+
+const SEQMASK = new Array(28).fill(0);
+[[0, 3, 9, 12, 15, 18, 21, 24, 27], [1, 4, 7, 10, 13, 16, 19, 22, 25], [2, 5, 8, 11, 14, 17, 20, 23, 26]]
+  .forEach((q, i) => q.forEach(v => { SEQMASK[v] |= (1 << i); }));
+const EXCL_SAME = [1, 0, 3, 2];
+const EXCL_DIFF = [2, 3, 0, 1];
+
+const ab_of = (a, b, c) => {
+  const f = [a, b, c].filter(x => x !== 0);
+  if (!f.length) return 1;
+  return f.length === 1 ? f[0] : f[0] + f[1] / 10;
+};
+
+// 前 8 名（离线扫描结果，命中率 96/94%）
+const TOP8 = [
+  { p0: 6, p1: 0, m: 15, mod: 31, lo: 0.482, hi: 0.651, acc: 100.0 },
+  { p0: 5, p1: 7, m: 20, mod: 26, lo: 0.624, hi: 0.864, acc: 100.0 },
+  { p0: 4, p1: 8, m: 23, mod: 29, lo: 0.880, hi: 0.985, acc: 100.0 },
+  { p0: 9, p1: 11, m: 9, mod: 31, lo: 0.887, hi: 0.995, acc: 98.0 },
+  { p0: 9, p1: 0, m: 13, mod: 26, lo: 0.482, hi: 0.651, acc: 98.0 },
+  { p0: 7, p1: 13, m: 15, mod: 26, lo: 0.689, hi: 0.933, acc: 98.0 },
+  { p0: 7, p1: 0, m: 15, mod: 35, lo: 0.213, hi: 0.444, acc: 98.0 },
+  { p0: 4, p1: 8, m: 23, mod: 35, lo: 0.776, hi: 0.931, acc: 98.0 }
+];
+
+function exclPair(algo, P, pv) {
+  const tp = pv.s % 3;
+  let so = 0.57, t = 0.67;
+  if (tp === 0) { so += 0.04; t -= 0.05; }
+  else if (tp === 1) { so -= 0.03; }
+  else { so -= 0.03; t -= 0.03; }
+
+  const u = PRNG[algo.p0](SD[algo.p1](P, pv));
+  const um = (u + (pv.s / 27) * so + (pv.s % 10) * t / 100) % 1;
+  const ml = ML[algo.m](pv, tp);
+  let w = (algo.hi - algo.lo) + (pv.s % 10) * t / 100;
+  if (w < 0.053) w = 0.053;
+
+  const rn = um * w + algo.lo;
+  const x = rn * ml;
+  const ip = Math.floor(x);
+  let dec = Math.round((x - ip) * 100) % 100;
+  let v = (ip + dec) % algo.mod;
+  if (v === 0) v = algo.mod;
+  v = v % 28;
+  const ft = (v < 14 ? 0 : 2) + (v & 1);
+  const r3 = Math.round((rn - Math.floor(rn)) * 1e8) % 1000;
+  const same = r3 < 28 && (SEQMASK[r3] & SEQMASK[pv.s]) !== 0;
+  return same ? EXCL_SAME[ft] : EXCL_DIFF[ft];
+}
+
+function codesFor(kill, last) {
+  const combo = COMBO_MAP[kill].slice().sort();
+  const lst = {};
+  combo.forEach(k => { lst[k] = CODE_MAP[k].slice(); });
+  if (last && lst[last.c2]) {
+    const t = last.c2, v = last.s;
+    if (lst[t].indexOf(v) >= 0) {
+      const idx = lst[t].indexOf(v), pool = CLASS_POOL[t], pos = pool.indexOf(v);
+      let nv = v;
+      for (let k = pos + 1; k < pool.length; k++) { if (lst[t].indexOf(pool[k]) < 0) { nv = pool[k]; break; } }
+      if (nv === v) { for (let k = pos - 1; k >= 0; k--) { if (lst[t].indexOf(pool[k]) < 0) { nv = pool[k]; break; } } }
+      lst[t][idx] = nv;
+    }
+  }
+  for (const k in lst) lst[k].sort((a, b) => Math.abs(a - 13.5) - Math.abs(b - 13.5));
+  return { combo, codes: lst };
+}
+
+// ===================== TG API =====================
+async function tg(method, params) {
+  const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params)
+  });
+  return r.json();
+}
+
+const send = (chat_id, text, markup) =>
+  tg('sendMessage', markup ? { chat_id, text, reply_markup: markup } : { chat_id, text, disable_web_page_preview: true });
+
+// ===================== 工具 =====================
+async function loadKV(env, key, def) {
+  try {
+    const v = await env.USERS.get(key);
+    return v ? JSON.parse(v) : def;
+  } catch (e) { return def; }
+}
+
+async function kvGet(env, ns, key, def) {
+  try {
+    const v = await env[ns].get(key);
+    return v ? JSON.parse(v) : def;
+  } catch (e) { return def; }
+}
+
+const kvPut = (env, ns, key, val) => env[ns].put(key, JSON.stringify(val));
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+function daysLeft(exp) {
+  if (!exp) return -999;
+  const d = (new Date(exp).getTime() - Date.now()) / 86400000;
+  return Math.floor(d);
+}
+
+async function fetchRows(limit) {
+  const r = await fetch(`https://jnd28.pw/api/kj?limit=${limit || 30}&_=${Date.now()}`);
+  const j = await r.json();
+  const rows = [];
+  (j.data || []).forEach(x => {
+    const n = String(x.pc28 || '').split('+').map(Number);
+    if (n.length !== 3 || isNaN(n[0])) return;
+    const s = (x.he === undefined || x.he === null) ? n[0] + n[1] + n[2] : Number(x.he);
+    rows.push({ p: Number(x.qh), a: n[0], b: n[1], c: n[2], s, c2: cls_of(s), ab: ab_of(n[0], n[1], n[2]) });
+  });
+  rows.sort((a, b) => a.p - b.p);
+  return rows;
+}
+
+// ===================== 报数 =====================
+async function buildPred(env, pick) {
+  const rows = await fetchRows(1000);
+  if (rows.length < 50) return null;
+  const last = rows[rows.length - 1];
+  const algo = TOP8[Math.max(0, Math.min(7, (pick || 1) - 1))];
+
+  const qh = last.p + 1;
+  const kill = A4[exclPair(algo, qh, last)];
+  const { combo, codes } = codesFor(kill, last);
+  const nums = [];
+  combo.forEach(c => nums.push(...codes[c]));
+  nums.sort((a, b) => a - b);
+
+  return { qh, kill, combo, codes, nums, last, pick: pick || 1 };
+}
+
+// 结算某人未判定的那期（如果已开奖）
+function settle(u, rows) {
+  if (!u || !u.pending) return false;
+  const latest = rows[rows.length - 1];
+  if (latest.p < u.pending.qh) return false;
+  const actual = rows.filter(r => r.p === u.pending.qh)[0];
+  if (!actual) return false;
+  const kind = judge(u.pending, actual.s);
+  u.stats = updateStats(u.stats || {}, kind);
+  u.pending = null;
+  return true;
+}
+
+function backtest(algo, rows, len) {
+  let hit = 0, n = 0;
+  const end = rows.length;
+  for (let i = Math.max(1, end - len); i < end; i++) {
+    const prev = rows[i - 1], cur = rows[i];
+    const ex = exclPair(algo, cur.p, prev);
+    if (A4[ex] !== cur.c2) hit++;
+    n++;
+  }
+  return n ? hit / n : 0;
+}
+
+function formatText(pred, stats) {
+  const last = pred.last;
+  const st = stats || {};
+  return [
+    `本人 ${CONTACT} ｜ 频道 ${CHANNEL}`,
+    `【${BRAND}】`,
+    `🎲 上期开奖：${last.p} 期　${last.a}+${last.b}+${last.c} = ${last.s}`,
+    '',
+    `🎯 本期预测：${pred.qh} 期`,
+    `❌ 杀组：${pred.kill}`,
+    `✅ 双组：${pred.combo[0]} ${pred.combo[1]}`,
+    `🎰 特码：${pred.nums.join(' ')}`,
+    '',
+    '📊 我的战绩：',
+    `共 ${st.total || 0} 期 ｜ 中 ${st.hit || 0} ｜ 挂 ${st.miss || 0}`,
+    `最大连中 ${st.max_streak || 0} ｜ 最大连挂 ${st.max_miss || 0}`,
+    `特码中 ${st.special || 0} ｜ 双组中 ${st.combo || 0} ｜ 单挑中 ${st.single || 0}`
+  ].join('\n');
+}
+
+async function buildReport(env, uid) {
+  const conf = await kvGet(env, 'CONF', 'conf', {});
+  let pick = conf.pick || 1;
+  if (uid && uid !== ADMIN_ID) {
+    const users = await kvGet(env, 'USERS', 'all', {});
+    if (users[uid] && users[uid].pick) pick = users[uid].pick;
+  }
+  const pred = await buildPred(env, pick);
+  if (!pred) return null;
+  const stats = uid ? ((await kvGet(env, 'USERS', 'all', {}))[uid] || {}).stats : await kvGet(env, 'STATS', 'stats', {});
+  return { text: formatText(pred, stats || {}), pred };
+}
+
+// ===================== 命令 =====================
+async function handle(env, msg) {
+  const text = (msg.text || '').trim();
+  const cid = msg.chat.id;
+  const uid = String(msg.from.id);
+  if (!text.startsWith('/')) return;
+
+  const parts = text.split(/\s+/);
+  const cmd = parts[0].toLowerCase().split('@')[0];
+  const args = parts.slice(1);
+  const isAdmin = uid === ADMIN_ID;
+
+  // 记录来访者（只在第一次出现时写）
+  try {
+    const vis = await kvGet(env, 'CONF', 'visitors', {});
+    if (!vis[uid]) {
+      const f = msg.from || {};
+      vis[uid] = {
+        name: ((f.first_name || '') + ' ' + (f.last_name || '')).trim(),
+        user: f.username || '',
+        at: today()
+      };
+      await kvPut(env, 'CONF', 'visitors', vis);
+    }
+  } catch (e) { }
+
+  // 封禁拦截
+  if (!isAdmin) {
+    const bans = await kvGet(env, 'CONF', 'bans', {});
+    const b = bans[uid];
+    if (b) {
+      if (b.until === 0) { await send(cid, `🚫 你已被永久封禁\n申诉联系 ${CONTACT}`); return; }
+      if (b.until > Date.now()) {
+        const left = Math.ceil((b.until - Date.now()) / 86400000);
+        await send(cid, `🚫 你已被封禁，剩余 ${left} 天\n申诉联系 ${CONTACT}`);
+        return;
+      }
+    }
+  }
+
+  if (cmd === '/start') { await send(cid, WELCOME); return; }
+  if (cmd === '/help') {
+    const txt = isAdmin ? (HELP + '\n\n———————————\n\n' + ADMIN_HELP) : HELP;
+    await send(cid, txt);
+    return;
+  }
+  if (cmd === '/admin') { if (isAdmin) await send(cid, ADMIN_HELP); return; }
+
+  // 订阅检查
+  const users = await kvGet(env, 'USERS', 'all', {});
+  const me = users[uid];
+  const active = isAdmin || (me && daysLeft(me.expire) >= 0);
+
+  if (cmd === '/code') {
+    if (!args.length) { await send(cid, '用法：/code 你的卡密'); return; }
+    const code = args[0].trim().toUpperCase();
+    const cards = await kvGet(env, 'CARDS', 'all', {});
+    const c = cards[code];
+    if (!c) { await send(cid, '❌ 卡密不存在'); return; }
+    if (c.used_by) { await send(cid, '❌ 卡密已被使用'); return; }
+
+    const days = c.days || 30;
+    const old = me && me.expire;
+    const base = (old && daysLeft(old) > 0) ? new Date(old) : new Date();
+    base.setDate(base.getDate() + days);
+    const exp = base.toISOString().slice(0, 10);
+
+    c.used_by = uid; c.used_at = today();
+    cards[code] = c;
+    users[uid] = { expire: exp, code, name: msg.from.first_name || '' };
+    await kvPut(env, 'CARDS', 'all', cards);
+    await kvPut(env, 'USERS', 'all', users);
+    await send(cid, `✅ 激活成功\n有效期至：${exp}（还剩 ${daysLeft(exp)} 天）\n开奖后会自动收到报数。`);
+    return;
+  }
+
+  if (cmd === '/my') {
+    if (!me) { await send(cid, `你还没有激活。购买卡密联系 ${CONTACT}`); return; }
+    const d = daysLeft(me.expire);
+    const st = me.stats || {};
+    await send(cid, `📅 到期：${me.expire}\n${d >= 0 ? '还剩 ' + d + ' 天' : '❌ 已过期'}\n\n`
+      + `📊 我的战绩：\n共 ${st.total || 0} 期 ｜ 中 ${st.hit || 0} ｜ 挂 ${st.miss || 0}\n`
+      + `最大连中 ${st.max_streak || 0} ｜ 最大连挂 ${st.max_miss || 0}\n`
+      + `特码中 ${st.special || 0} ｜ 双组中 ${st.combo || 0} ｜ 单挑中 ${st.single || 0}`);
+    return;
+  }
+
+  if (cmd === '/now') {
+    if (!active) { await send(cid, `❌ 未激活或已过期\n购买卡密联系 ${CONTACT}`); return; }
+    await send(cid, '⏳ 计算中…');
+    const conf0 = await kvGet(env, 'CONF', 'conf', {});
+    const pick0 = (me && me.pick) || conf0.pick || 1;
+    const pred0 = await buildPred(env, pick0);
+    if (!pred0) { await send(cid, '取数失败，稍后再试'); return; }
+    const st0 = (me && me.stats) || {};
+    await send(cid, formatText(pred0, st0));
+    // 记下这期预测，开奖后自动判定、计入战绩
+    users[uid] = Object.assign({}, me || {}, {
+      pending: { qh: pred0.qh, kill: pred0.kill, combo: pred0.combo, codes: pred0.codes }
+    });
+    await kvPut(env, 'USERS', 'all', users);
+    return;
+  }
+
+  if (cmd === '/top8') {
+    if (!active) { await send(cid, `❌ 未激活或已过期`); return; }
+    const pick = (me && me.pick) || 1;
+    const rows2 = await fetchRows(200);
+
+    // 每组现场回测
+    const scored = TOP8.map((a, i) => {
+      const h10 = backtest(a, rows2, 10);
+      const h27 = backtest(a, rows2, 27);
+      const h50 = backtest(a, rows2, 50);
+      return { a, i, h10, h27, h50 };
+    });
+
+    // 按命中率从高到低排（50期 → 27期 → 10期）
+    scored.sort((x, y) =>
+      (y.h50 - x.h50) || (y.h27 - x.h27) || (y.h10 - x.h10) || (x.i - y.i));
+
+    const pickRank = scored.findIndex(s => s.i + 1 === pick) + 1;
+    const lines = [`你的算法：第 ${pickRank} 名`, '', '按命中率排行：'];
+
+    const btns = [];
+    scored.forEach((s, rank) => {
+      const mark = (s.i + 1 === pick) ? '👉' : '  ';
+      lines.push(`${mark}${rank + 1}.  10期 ${(s.h10 * 100).toFixed(0)}% ｜ 27期 ${(s.h27 * 100).toFixed(0)}% ｜ 50期 ${(s.h50 * 100).toFixed(0)}%`);
+      btns.push({ text: String(rank + 1), callback_data: 'use:' + (s.i + 1) });
+    });
+
+    lines.push('', '点下面按钮切换：');
+    await send(cid, lines.join('\n'), {
+      inline_keyboard: [btns.slice(0, 4), btns.slice(4, 8)]
+    });
+    return;
+  }
+
+  if (cmd === '/use') {
+    if (!active) { await send(cid, '❌ 未激活或已过期'); return; }
+    const n = Math.max(1, Math.min(8, parseInt(args[0] || '1', 10) || 1));
+    if (isAdmin) {
+      const conf = await kvGet(env, 'CONF', 'conf', {});
+      conf.pick = n;
+      await kvPut(env, 'CONF', 'conf', conf);
+      await send(cid, `✅ 默认算法设为第 ${n} 名`);
+    } else {
+      users[uid] = Object.assign({}, me, { pick: n });
+      await kvPut(env, 'USERS', 'all', users);
+      await send(cid, `✅ 你的算法已切换到第 ${n} 名`);
+    }
+    return;
+  }
+
+  if (!isAdmin) return;
+
+  if (cmd === '/gen') {
+    const days = parseInt(args[0] || '30', 10);
+    const num = Math.max(1, Math.min(50, parseInt(args[1] || '1', 10)));
+    const cards = await kvGet(env, 'CARDS', 'all', {});
+    const out = [];
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    for (let i = 0; i < num; i++) {
+      let code;
+      do {
+        code = 'BQ' + Array.from({ length: 10 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+      } while (cards[code]);
+      cards[code] = { days, used_by: null, used_at: null, created: today() };
+      out.push(code);
+    }
+    await kvPut(env, 'CARDS', 'all', cards);
+    await send(cid, `生成 ${num} 张 ${days} 天卡密：\n${out.join('\n')}`);
+    return;
+  }
+
+  if (cmd === '/cards') {
+    const cards = await kvGet(env, 'CARDS', 'all', {});
+    const unused = Object.keys(cards).filter(k => !cards[k].used_by);
+    const used = Object.keys(cards).filter(k => cards[k].used_by);
+    await send(cid, `卡密 ${Object.keys(cards).length} 张｜未用 ${unused.length}｜已用 ${used.length}\n\n未用：\n${unused.slice(0, 30).join('\n') || '无'}`);
+    return;
+  }
+
+  if (cmd === '/users') {
+    const keys = Object.keys(users);
+    if (!keys.length) { await send(cid, '还没有订阅用户'); return; }
+    const lines = keys.map(k => `${k} 到期 ${users[k].expire}（${daysLeft(users[k].expire) >= 0 ? '剩' + daysLeft(users[k].expire) + '天' : '已过期'}）`);
+    await send(cid, `订阅 ${keys.length} 人：\n${lines.slice(0, 50).join('\n')}`);
+    return;
+  }
+
+  if (cmd === '/visitors') {
+    const vis = await kvGet(env, 'CONF', 'visitors', {});
+    const keys = Object.keys(vis);
+    if (!keys.length) { await send(cid, '还没有人来过'); return; }
+    let activeN = 0;
+    const lines = [];
+    for (const k of keys) {
+      const u = users[k];
+      const on = u && daysLeft(u.expire) >= 0;
+      if (on) activeN++;
+      const v = vis[k];
+      lines.push(`${on ? '✅' : '⚪'} ${k}  ${v.name || '-'}${v.user ? ' @' + v.user : ''}`
+        + (u ? `  到期 ${u.expire}` : '  未激活'));
+    }
+    const head = `👥 来过 ${keys.length} 人 ｜ 有效 ${activeN} 人 ｜ 未激活 ${keys.length - activeN} 人\n\n`;
+    await send(cid, head + lines.join('\n'));
+    return;
+  }
+
+  if (cmd === '/shangci') {
+    if (args.length < 2) {
+      await send(cid, '用法：/shangci TG数字ID 天数\n例：/shangci 8245872343 30');
+      return;
+    }
+    const target = args[0].trim();
+    const days = parseInt(args[1], 10);
+    if (!target || isNaN(days) || days <= 0) {
+      await send(cid, 'ID 或天数不对。例：/shangci 8245872343 30');
+      return;
+    }
+    const u = users[target] || {};
+    const base = (u.expire && daysLeft(u.expire) > 0) ? new Date(u.expire) : new Date();
+    base.setDate(base.getDate() + days);
+    const exp = base.toISOString().slice(0, 10);
+    users[target] = Object.assign({}, u, { expire: exp, reporting: u.reporting !== false });
+    await kvPut(env, 'USERS', 'all', users);
+    const d = daysLeft(exp);
+    await send(cid, `✅ 已给 ${target} 开通 ${days} 天\n到期：${exp}（还剩 ${d} 天）`);
+    return;
+  }
+
+  if (cmd === '/ban') {
+    if (!args.length) { await send(cid, '用法：/ban TGID 天数（0=永久）'); return; }
+    const target = args[0];
+    const days = parseInt(args[1] || '0', 10) || 0;
+    const bans = await kvGet(env, 'CONF', 'bans', {});
+    bans[target] = { until: days <= 0 ? 0 : Date.now() + days * 86400000, at: today(), days };
+    await kvPut(env, 'CONF', 'bans', bans);
+    await send(cid, `🚫 已封禁 ${target} ｜ ${days > 0 ? days + ' 天' : '永久'}`);
+    return;
+  }
+
+  if (cmd === '/unban') {
+    const target = args[0];
+    const bans = await kvGet(env, 'CONF', 'bans', {});
+    if (bans[target]) { delete bans[target]; await kvPut(env, 'CONF', 'bans', bans); await send(cid, `✅ 已解封 ${target}`); }
+    else await send(cid, '该 ID 不在封禁名单');
+    return;
+  }
+
+  if (cmd === '/banned') {
+    const bans = await kvGet(env, 'CONF', 'bans', {});
+    const keys = Object.keys(bans);
+    if (!keys.length) { await send(cid, '封禁名单为空'); return; }
+    const lines = keys.map(k => {
+      const b = bans[k];
+      if (b.until === 0) return `${k} ｜ 永久`;
+      const left = Math.ceil((b.until - Date.now()) / 86400000);
+      return left > 0 ? `${k} ｜ 剩 ${left} 天` : `${k} ｜ 已过期`;
+    });
+    await send(cid, `🚫 封禁名单：\n${lines.join('\n')}`);
+    return;
+  }
+
+  if (cmd === '/baoshu') {
+    if (!active && !isAdmin) { await send(cid, `❌ 未激活或已过期\n购买卡密联系 ${CONTACT}`); return; }
+    const pick = (me && me.pick) || 1;
+    // 先把上一期结算掉，避免覆盖未判定的预测
+    const rowsB = await fetchRows(30);
+    const mine = Object.assign({}, me || {});
+    if (mine.pending) settle(mine, rowsB);
+
+    const pred = await buildPred(env, pick);
+    users[uid] = Object.assign({}, mine, {
+      reporting: true,
+      pending: pred ? { qh: pred.qh, kill: pred.kill, combo: pred.combo, codes: pred.codes } : (mine.pending || null),
+      lastPush: pred ? pred.qh - 1 : mine.lastPush
+    });
+    await kvPut(env, 'USERS', 'all', users);
+    await send(cid, '▶️ 已开始报数，每期开奖后自动推送。\n发送 /tingzhi 可随时停止。');
+    if (pred) {
+      const st = (users[uid].stats) || {};
+      await send(cid, formatText(pred, st));
+    } else {
+      await send(cid, '取数失败，稍后自动重试');
+    }
+    return;
+  }
+
+  if (cmd === '/tingzhi') {
+    if (!active && !isAdmin) { await send(cid, '❌ 未激活或已过期'); return; }
+    if (me) {
+      users[uid] = Object.assign({}, me, { reporting: false });
+      await kvPut(env, 'USERS', 'all', users);
+    }
+    await send(cid, '⏹ 已停止报数，战绩保留。\n发送 /baoshu 可重新开始。');
+    return;
+  }
+
+  if (cmd === '/push') {
+    if (isClosed()) { await send(cid, '⏸ 封盘中（19:00~19:33），开盘后自动恢复'); return; }
+    const r = await buildReport(env, uid);
+    await send(cid, r ? r.text : '取数失败');
+    return;
+  }
+}
+
+// ===================== 判定与统计 =====================
+function judge(pending, actSum) {
+  const act = cls_of(actSum);
+  if (act === pending.kill) return 'miss';
+  const nums = [];
+  (pending.combo || []).forEach(c => nums.push(...(pending.codes[c] || [])));
+  if (nums.indexOf(actSum) >= 0) return 'special';
+  if ((pending.combo || []).indexOf(act) >= 0) return 'combo';
+  return 'single';
+}
+
+function updateStats(st, kind) {
+  st.total = (st.total || 0) + 1;
+  if (kind === 'miss') {
+    st.miss = (st.miss || 0) + 1;
+    st.miss_streak = (st.miss_streak || 0) + 1;
+    st.streak = 0;
+    st.max_miss = Math.max(st.max_miss || 0, st.miss_streak);
+  } else {
+    st.hit = (st.hit || 0) + 1;
+    st.streak = (st.streak || 0) + 1;
+    st.miss_streak = 0;
+    st.max_streak = Math.max(st.max_streak || 0, st.streak);
+    if (kind === 'special') {
+      st.special = (st.special || 0) + 1;
+      st.combo = (st.combo || 0) + 1;      // 特码属于双组，双组也 +1
+    } else if (kind === 'combo') {
+      st.combo = (st.combo || 0) + 1;
+    } else {
+      st.single = (st.single || 0) + 1;
+    }
+  }
+  return st;
+}
+
+// ===================== 封盘时段 =====================
+// 每天 19:00 ~ 19:33 封盘，不推送（北京时间 UTC+8）
+const CLOSE_START = 19 * 60;        // 19:00
+const CLOSE_END = 19 * 60 + 33;     // 19:33
+
+function isClosed() {
+  const bj = new Date(Date.now() + 8 * 3600 * 1000);
+  const t = bj.getUTCHours() * 60 + bj.getUTCMinutes();
+  return t >= CLOSE_START && t < CLOSE_END;
+}
+
+// ===================== 定时推送 =====================
+async function pushAll(env) {
+  if (isClosed()) return 'closed';
+
+  const rows = await fetchRows(30);
+  if (!rows.length) return 'nodata';
+  const latest = rows[rows.length - 1];
+
+  const users = await kvGet(env, 'USERS', 'all', {});
+  const bans = await kvGet(env, 'CONF', 'bans', {});
+  let judged = 0;
+  let lastJudgedErr = '';
+
+  // ① 先判定：谁有未结算的预测，就结算谁（不管有没有开自动推）
+  for (const k of Object.keys(users)) {
+    const u = users[k];
+    if (!u.pending) continue;
+    if (latest.p < u.pending.qh) continue;          // 还没开
+    const actual = rows.filter(r => r.p === u.pending.qh)[0];
+    if (!actual) { lastJudgedErr = 'no-data:' + u.pending.qh; continue; }
+    const kind = judge(u.pending, actual.s);
+    u.stats = updateStats(u.stats || {}, kind);
+    u.pending = null;
+    judged++;
+  }
+
+  // ② 再推送：只给开了自动推、没被封、没过期的人
+  const targets = Object.keys(users).filter(k => {
+    const u = users[k];
+    if (u.reporting === false) return false;
+    if (bans[k] && (bans[k].until === 0 || bans[k].until > Date.now())) return false;
+    return daysLeft(u.expire) >= 0;
+  });
+
+  const conf = await kvGet(env, 'CONF', 'conf', {});
+  const preds = {};
+  let sent = 0;
+
+  for (const k of targets.slice(0, 45)) {
+    const u = users[k];
+    const pick = u.pick || conf.pick || 1;
+    if (u.lastPush === latest.p) continue;      // 这期已推过
+    if (!preds[pick]) preds[pick] = await buildPred(env, pick);
+    const pred = preds[pick];
+    if (!pred) continue;
+    try {
+      await send(k, formatText(pred, u.stats || {}));
+      sent++;
+      u.pending = { qh: pred.qh, kill: pred.kill, combo: pred.combo, codes: pred.codes };
+      u.lastPush = latest.p;
+    } catch (e) { }
+  }
+
+  // 只有真的发生变化才写 KV（免费额度 1000 写/天，避免空转消耗）
+  if (judged > 0 || sent > 0 || conf.lastPush !== latest.p) {
+    await kvPut(env, 'USERS', 'all', users);
+    conf.lastPush = latest.p;
+    await kvPut(env, 'CONF', 'conf', conf);
+  }
+  return 'judged ' + judged + ' / pushed ' + sent + (lastJudgedErr ? ' | ' + lastJudgedErr : '');
+}
+
+// ===================== 入口 =====================
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+
+    if (url.pathname === '/setwebhook') {
+      const hook = `${url.origin}/tg`;
+      const r = await tg('setWebhook', { url: hook });
+      return new Response(JSON.stringify(r), { headers: { 'Content-Type': 'application/json' } });
+    }
+
+    if (url.pathname === '/debug') {
+      const out = {};
+      try {
+        const rows = await fetchRows(10);
+        out.rows = rows.length;
+        out.latest = rows.length ? rows[rows.length - 1].p : null;
+      } catch (e) { out.rowsErr = String(e).slice(0, 120); }
+      try {
+        const p = await buildPred(env, 1);
+        out.pred = p ? { qh: p.qh, kill: p.kill } : null;
+      } catch (e) { out.predErr = String(e).slice(0, 120); }
+      try {
+        const users = await kvGet(env, 'USERS', 'all', {});
+        out.users = Object.keys(users).map(k => ({
+          id: k, rep: users[k].reporting, exp: users[k].expire,
+          left: daysLeft(users[k].expire), last: users[k].lastPush
+        }));
+      } catch (e) { out.usersErr = String(e).slice(0, 120); }
+      out.closed = isClosed();
+      return new Response(JSON.stringify(out, null, 1), { headers: { 'Content-Type': 'application/json' } });
+    }
+
+    if (url.pathname === '/push') {
+      const n = await pushAll(env);
+      return new Response('pushed ' + n);
+    }
+
+    if (url.pathname === '/tg' && request.method === 'POST') {
+      const update = await request.json();
+      ctx.waitUntil((async () => {
+        if (update.message) {
+          try { await handle(env, update.message); } catch (e) { console.log('err', e.message); }
+        } else if (update.callback_query) {
+          const cq = update.callback_query;
+          const uid = String(cq.from.id);
+          const data = cq.data || '';
+          if (data.startsWith('use:')) {
+            const n = Math.max(1, Math.min(8, parseInt(data.split(':')[1], 10)));
+            const users = await kvGet(env, 'USERS', 'all', {});
+            const me = users[uid];
+            const isAdmin = uid === ADMIN_ID;
+            const active = isAdmin || (me && daysLeft(me.expire) >= 0);
+            if (active) {
+              if (isAdmin) {
+                const conf = await kvGet(env, 'CONF', 'conf', {});
+                conf.pick = n;
+                await kvPut(env, 'CONF', 'conf', conf);
+              } else {
+                users[uid] = Object.assign({}, me, { pick: n });
+                await kvPut(env, 'USERS', 'all', users);
+              }
+              await tg('answerCallbackQuery', { callback_query_id: cq.id, text: '✅ 已切换' });
+              await send(uid, '✅ 已切换算法\n发送 /top8 查看当前排名，/now 查看本期报数');
+            } else {
+              await tg('answerCallbackQuery', { callback_query_id: cq.id, text: '未激活或已过期' });
+            }
+          }
+        }
+      })());
+      return new Response('ok');
+    }
+
+    return new Response('悲秋伤春 bot 运行中', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  },
+
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(pushAll(env));
+  }
+};

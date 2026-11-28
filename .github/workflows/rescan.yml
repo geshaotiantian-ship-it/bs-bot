@@ -1,0 +1,26 @@
+name: rescan-worker
+
+on:
+  schedule:
+    # UTC 时间，对应北京时间 9/11/13/15/17 点
+    - cron: '0 1,3,5,7,9 * * *'
+  workflow_dispatch:      # 也可以手动点一下触发
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 扫描最优算法
+        run: node scan.js
+
+      - name: 部署到 Cloudflare
+        run: node deploy.js
+        env:
+          CF_TOKEN: ${{ secrets.CF_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CF_ACCOUNT }}
