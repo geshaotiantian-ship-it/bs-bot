@@ -183,14 +183,14 @@ const ab_of = (a, b, c) => {
 
 // 前 8 名（离线扫描结果，命中率 96/94%）
 const TOP8 = [
-  { p0: 7, p1: 10, m: 18, mod: 32, lo: 0.158, hi: 0.294, acc: 100.0 },
-  { p0: 8, p1: 1, m: 15, mod: 33, lo: 0.194, hi: 0.372, acc: 100.0 },
-  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.506, hi: 0.747, acc: 98.0 },
-  { p0: 0, p1: 7, m: 23, mod: 28, lo: 0.197, hi: 0.359, acc: 98.0 },
-  { p0: 1, p1: 0, m: 10, mod: 26, lo: 0.183, hi: 0.316, acc: 98.0 },
-  { p0: 1, p1: 2, m: 7, mod: 30, lo: 0.481, hi: 0.644, acc: 98.0 },
-  { p0: 1, p1: 11, m: 21, mod: 36, lo: 0.157, hi: 0.297, acc: 98.0 },
-  { p0: 3, p1: 1, m: 8, mod: 33, lo: 0.298, hi: 0.464, acc: 98.0 }
+  { p0: 7, p1: 3, m: 0, mod: 29, lo: 0.177, hi: 0.297, acc: 100.0 },
+  { p0: 0, p1: 0, m: 0, mod: 29, lo: 0.105, hi: 0.246, acc: 98.0 },
+  { p0: 0, p1: 8, m: 13, mod: 35, lo: 0.250, hi: 0.459, acc: 98.0 },
+  { p0: 1, p1: 13, m: 9, mod: 35, lo: 0.467, hi: 0.676, acc: 98.0 },
+  { p0: 2, p1: 6, m: 12, mod: 36, lo: 0.538, hi: 0.645, acc: 98.0 },
+  { p0: 3, p1: 4, m: 6, mod: 35, lo: 0.212, hi: 0.405, acc: 98.0 },
+  { p0: 3, p1: 6, m: 18, mod: 30, lo: 0.251, hi: 0.443, acc: 98.0 },
+  { p0: 3, p1: 7, m: 2, mod: 33, lo: 0.244, hi: 0.361, acc: 98.0 }
 ];
 
 function exclPair(algo, P, pv) {
@@ -874,14 +874,14 @@ export default {
             const isAdmin = uid === ADMIN_ID;
             const active = isAdmin || (me && daysLeft(me.expire) >= 0);
             if (active) {
+              const us = await kvGet(env, 'USERS', 'all', {});
               if (isAdmin) {
                 const conf = await kvGet(env, 'CONF', 'conf', {});
                 conf.pick = n;
                 await kvPut(env, 'CONF', 'conf', conf);
-              } else {
-                users[uid] = Object.assign({}, me, { rank: n });
-                await kvPut(env, 'USERS', 'all', users);
               }
+              us[uid] = Object.assign({}, us[uid] || {}, { rank: n });
+              await kvPut(env, 'USERS', 'all', us);
               await tg('answerCallbackQuery', { callback_query_id: cq.id, text: '✅ 已切换' });
               await send(uid, '✅ 已切换算法\n发送 /top8 查看当前排名，/now 查看本期报数');
             } else {
