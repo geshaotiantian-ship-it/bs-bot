@@ -488,8 +488,8 @@ async function buildReport(env, uid) {
   const conf = await kvGet(env, 'CONF', 'conf', {});
   let rank = conf.pick || 1;
   const u = (uid && users[uid]) || {};
-  if (uid && uid !== ADMIN_ID) {
-    if (u.rank) rank = u.rank;
+  if (uid) {
+    if (u.rank !== undefined && u.rank !== null) rank = u.rank;
     else if (u.pick) rank = u.pick;
   }
   const pred = await buildPred(env, rank);
@@ -588,7 +588,7 @@ async function handle(env, msg) {
     if (!active) { await send(cid, `❌ 未激活或已过期\n购买卡密联系 ${CONTACT}`); return; }
     await send(cid, '⏳ 计算中…');
     const conf0 = await kvGet(env, 'CONF', 'conf', {});
-    const pick0 = (me && me.pick) || conf0.pick || 1;
+    const pick0 = (me && me.rank !== undefined && me.rank !== null) ? me.rank : ((me && me.pick) || conf0.pick || 1);
     const pred0 = await buildPred(env, pick0);
     if (!pred0) { await send(cid, '取数失败，稍后再试'); return; }
     const st0 = (me && me.stats) || {};
@@ -827,7 +827,7 @@ async function handle(env, msg) {
 
   if (cmd === '/baoshu') {
     if (!active && !isAdmin) { await send(cid, `❌ 未激活或已过期\n购买卡密联系 ${CONTACT}`); return; }
-    const pick = (me && me.pick) || 1;
+    const pick = (me && me.rank !== undefined && me.rank !== null) ? me.rank : ((me && me.pick) || 1);
     // 先把上一期结算掉，避免覆盖未判定的预测
     const rowsB = await fetchRows(30);
     const mine = Object.assign({}, me || {});
