@@ -397,14 +397,32 @@ async function algoByRank(env, rank) {
   return (scored[idx] || scored[0]).a;
 }
 
+// 100 组加权投票 → 综合杀组
+function voteKill(rows) {
+  const last = rows[rows.length - 1];
+  const tally = { '小双': 0, '小单': 0, '大双': 0, '大单': 0 };
+  for (const a of TOP100) {
+    const w = Math.max((a.acc || 90) / 100, 0.1);
+    const ex = exclPair(a, last.p + 1, last);
+    tally[A4[ex]] += w;
+  }
+  let best = null, bestW = -1;
+  for (const k in tally) if (tally[k] > bestW) { bestW = tally[k]; best = k; }
+  return best;
+}
+
 async function buildPred(env, rank) {
   const rows = await fetchRows(1000);
   if (rows.length < 50) return null;
   const last = rows[rows.length - 1];
-  const algo = await algoByRank(env, rank);
-
   const qh = last.p + 1;
-  const kill = A4[exclPair(algo, qh, last)];
+  let kill;
+  if (rank === 0) {
+    kill = voteKill(rows);          // 0 = 权重投票模式
+  } else {
+    const algo = await algoByRank(env, rank);
+    kill = A4[exclPair(algo, qh, last)];
+  }
   const { combo, codes } = codesFor(kill, last);
   const nums = [];
   combo.forEach(c => nums.push(...codes[c]));
@@ -628,11 +646,13 @@ async function handle(env, msg) {
       last: lastV, pick: 0
     };
     await send(cid, formatText(predV, (me && me.stats) || {}, ' 权重扫描'));
-    // 计入待结算，开奖后照样算战绩
+    // 切换成投票模式：之后 /now /baoshu 都用它
     users[uid] = Object.assign({}, me || {}, {
+      rank: 0,
       pending: { qh: predV.qh, kill: predV.kill, combo: predV.combo, codes: predV.codes }
     });
     await kvPut(env, 'USERS', 'all', users);
+    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按 100 组投票出结果。\n想换回单组：/top8 点数字。');
     return;
   }
 
@@ -653,8 +673,9 @@ async function handle(env, msg) {
     scored.forEach(s => { s.score = s.h10 * 0.35 + s.h27 * 0.27 + s.h50 * 0.38; });
     scored.sort((x, y) => (y.score - x.score) || (y.h50 - x.h50) || (x.i - y.i));
 
-    const rank = Math.max(1, Math.min(8, pick));
-    const lines = [`你的算法：命中率第 ${rank} 名`, '', '按命中率排行：'];
+    const isVote = (me && me.rank === 0);
+    const rank = isVote ? 1 : Math.max(1, Math.min(8, pick));
+    const lines = [isVote ? '你的算法：权重扫描（100 组投票）' : `你的算法：命中率第 ${rank} 名`, '', '按命中率排行：'];
 
     const btns = [];
     scored.forEach((s, idx) => {
@@ -1013,7 +1034,7 @@ export default {
                 conf.pick = n;
                 await kvPut(env, 'CONF', 'conf', conf);
               }
-              us[uid] = Object.assign({}, us[uid] || {}, { rank: n });
+              us[uid] = Object.assign({}, us[uid] || {}, { rank: n });   // 数字 = 退出投票模式
               await kvPut(env, 'USERS', 'all', us);
               await tg('answerCallbackQuery', { callback_query_id: cq.id, text: '✅ 已切换' });
               await send(uid, '✅ 已切换算法\n发送 /top8 查看当前排名，/now 查看本期报数');
