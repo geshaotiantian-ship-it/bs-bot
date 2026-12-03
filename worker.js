@@ -56,6 +56,7 @@ const HELP = `📖 会员使用手册
 /tingzhi   停止推送，战绩保留不清零
 /baoshu    再发一次，继续接着推
 /my        看到期时间 + 累计战绩
+/vote      权重扫描（多组投票定杀组）
 /reset     战绩清零，重新开始
 /help      看这份手册
 
@@ -500,6 +501,50 @@ async function handle(env, msg) {
     users[uid] = Object.assign({}, me || {}, { stats: {}, pending: null });
     await kvPut(env, 'USERS', 'all', users);
     await send(cid, '✅ 战绩已清零\n从下一期开奖重新开始计算');
+    return;
+  }
+
+  if (cmd === '/vote' || cmd === '/qz') {
+    if (!active) { await send(cid, `❌ 未激活或已过期\n购买卡密联系 ${CONTACT}`); return; }
+    await send(cid, '⏳ 权重扫描中…');
+    const rowsV = await fetchRows(200);
+    if (rowsV.length < 50) { await send(cid, '取数失败'); return; }
+    const lastV = rowsV[rowsV.length - 1];
+
+    // 每组：算它的 50 期命中率（当权重）+ 它对下一期的杀号
+    const tally = { '小双': 0, '小单': 0, '大双': 0, '大单': 0 };
+    let totalW = 0;
+    const detail = [];
+    for (const a of TOP8) {
+      const acc = backtest(a, rowsV, 50);
+      const ex = exclPair(a, lastV.p + 1, lastV);
+      const k = A4[ex];
+      const w = Math.max(acc, 0.1);
+      tally[k] += w;
+      totalW += w;
+      detail.push({ kill: k, acc: acc });
+    }
+
+    let best = null, bestW = -1;
+    for (const k in tally) if (tally[k] > bestW) { bestW = tally[k]; best = k; }
+
+    const pct = k => (tally[k] / totalW * 100).toFixed(1) + '%';
+    const lines = [
+      `🎯 权重扫描（${TOP8.length} 组算法投票）`,
+      `上期 ${lastV.p} 期`,
+      '',
+      `综合杀组：${best}  得票 ${pct(best)}`,
+      '',
+      '明细：',
+      `  小双 ${pct('小双')} ｜ 小单 ${pct('小单')}`,
+      `  大双 ${pct('大双')} ｜ 大单 ${pct('大单')}`,
+      '',
+      '各组投票：'
+    ];
+    detail.forEach((d, i) => {
+      lines.push(`  ${i + 1}. 杀${d.kill}  权重 ${(d.acc * 100).toFixed(0)}%`);
+    });
+    await send(cid, lines.join('\n'));
     return;
   }
 
