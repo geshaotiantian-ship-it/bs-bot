@@ -408,7 +408,10 @@ function voteKill(rows) {
   }
   let best = null, bestW = -1;
   for (const k in tally) if (tally[k] > bestW) { bestW = tally[k]; best = k; }
-  return best;
+  const total = Object.values(tally).reduce((a, b) => a + b, 0) || 1;
+  const pct = {};
+  for (const k in tally) pct[k] = Math.round(tally[k] / total * 100);
+  return { kill: best, pct };
 }
 
 async function buildPred(env, rank) {
@@ -416,9 +419,11 @@ async function buildPred(env, rank) {
   if (rows.length < 50) return null;
   const last = rows[rows.length - 1];
   const qh = last.p + 1;
-  let kill;
+  let kill, votePct = null;
   if (rank === 0) {
-    kill = voteKill(rows);          // 0 = 权重投票模式
+    const v = voteKill(rows);        // 0 = 权重投票模式
+    kill = v.kill;
+    votePct = v.pct;
   } else {
     const algo = await algoByRank(env, rank);
     kill = A4[exclPair(algo, qh, last)];
@@ -428,7 +433,7 @@ async function buildPred(env, rank) {
   combo.forEach(c => nums.push(...codes[c]));
   nums.sort((a, b) => a - b);
 
-  return { qh, kill, combo, codes, nums, last, pick: rank || 1 };
+  return { qh, kill, combo, codes, nums, last, pick: rank || 1, votePct };
 }
 
 // 结算某人未判定的那期（如果已开奖）
@@ -468,6 +473,7 @@ function formatText(pred, stats, tag) {
     `❌ 杀组：${pred.kill}`,
     `✅ 双组：${pred.combo[0]} ${pred.combo[1]}`,
     `🎰 特码：${pred.nums.join(' ')}`,
+    ...(pred.votePct ? ['', `🗳 100组投票：${A4.map(k => k + ' ' + pred.votePct[k] + '%').join(' ｜ ')}`] : []),
     '',
     '📊 我的战绩：',
     `共 ${st.total || 0} 期 ｜ 中 ${st.hit || 0} ｜ 挂 ${st.miss || 0}`,
