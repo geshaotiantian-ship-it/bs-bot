@@ -664,7 +664,7 @@ async function handle(env, msg) {
 
   if (cmd === '/top8') {
     if (!active) { await send(cid, `❌ 未激活或已过期`); return; }
-    const pick = (me && me.rank) || (me && me.pick) || 1;
+    const pick = (me && me.rank !== undefined && me.rank !== null) ? me.rank : ((me && me.pick) || 1);
     const rows2 = await fetchRows(200);
 
     // 每组现场回测
