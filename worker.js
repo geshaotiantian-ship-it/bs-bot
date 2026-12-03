@@ -438,12 +438,12 @@ function backtest(algo, rows, len) {
   return n ? hit / n : 0;
 }
 
-function formatText(pred, stats) {
+function formatText(pred, stats, tag) {
   const last = pred.last;
   const st = stats || {};
   return [
     `本人 ${CONTACT} ｜ 频道 ${CHANNEL}`,
-    `【${BRAND}】`,
+    `【${BRAND}】${tag || ''}`,
     `🎲 上期开奖：${last.p} 期　${last.a}+${last.b}+${last.c} = ${last.s}`,
     '',
     `🎯 本期预测：${pred.qh} 期`,
@@ -604,10 +604,9 @@ async function handle(env, msg) {
     if (rowsV.length < 50) { await send(cid, '取数失败'); return; }
     const lastV = rowsV[rowsV.length - 1];
 
-    // 每组：算它的 50 期命中率（当权重）+ 它对下一期的杀号
+    // 100 组各自算出杀号，按命中率加权投票
     const tally = { '小双': 0, '小单': 0, '大双': 0, '大单': 0 };
     let totalW = 0;
-    const detail = [];
     for (const a of TOP100) {
       const acc = backtest(a, rowsV, 50);
       const ex = exclPair(a, lastV.p + 1, lastV);
@@ -615,30 +614,25 @@ async function handle(env, msg) {
       const w = Math.max(acc, 0.1);
       tally[k] += w;
       totalW += w;
-      detail.push({ kill: k, acc: acc });
     }
-
     let best = null, bestW = -1;
     for (const k in tally) if (tally[k] > bestW) { bestW = tally[k]; best = k; }
 
-    const pct = k => (tally[k] / totalW * 100).toFixed(1) + '%';
-    const lines = [
-      `🎯 权重扫描（${TOP100.length} 组算法投票）`,
-      `上期 ${lastV.p} 期`,
-      '',
-      `综合杀组：${best}  得票 ${pct(best)}`,
-      '',
-      '明细：',
-      `  小双 ${pct('小双')} ｜ 小单 ${pct('小单')}`,
-      `  大双 ${pct('大双')} ｜ 大单 ${pct('大单')}`,
-      '',
-      '各组投票：'
-    ];
-    detail.slice(0, 10).forEach((d, i) => {
-      lines.push(`  ${i + 1}. 杀${d.kill}  权重 ${(d.acc * 100).toFixed(0)}%`);
+    // 用投票结果拼成和报数一样的格式
+    const { combo, codes } = codesFor(best, lastV);
+    const nums = [];
+    combo.forEach(c => nums.push(...codes[c]));
+    nums.sort((a, b) => a - b);
+    const predV = {
+      qh: lastV.p + 1, kill: best, combo, codes, nums,
+      last: lastV, pick: 0
+    };
+    await send(cid, formatText(predV, (me && me.stats) || {}, ' 权重扫描'));
+    // 计入待结算，开奖后照样算战绩
+    users[uid] = Object.assign({}, me || {}, {
+      pending: { qh: predV.qh, kill: predV.kill, combo: predV.combo, codes: predV.codes }
     });
-    if (detail.length > 10) lines.push(`  …共 ${detail.length} 组`);
-    await send(cid, lines.join('\n'));
+    await kvPut(env, 'USERS', 'all', users);
     return;
   }
 
