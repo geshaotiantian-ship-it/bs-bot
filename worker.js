@@ -963,7 +963,8 @@ async function pushAll(env) {
 
   for (const k of targets.slice(0, 45)) {
     const u = users[k];
-    const pick = u.pick || conf.pick || 1;
+    // rank 优先（0 = 投票模式），其次旧的 pick
+    const pick = (u.rank !== undefined && u.rank !== null) ? u.rank : (u.pick || conf.pick || 1);
     if (u.lastPush === latest.p) continue;      // 这期已推过
     if (!preds[pick]) preds[pick] = await buildPred(env, pick);
     const pred = preds[pick];
