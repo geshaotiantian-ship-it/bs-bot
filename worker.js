@@ -647,9 +647,12 @@ async function handle(env, msg) {
     const nums = [];
     combo.forEach(c => nums.push(...codes[c]));
     nums.sort((a, b) => a - b);
+    const pctV = {};
+    const totalV = Object.values(tally).reduce((a, b) => a + b, 0) || 1;
+    for (const k in tally) pctV[k] = Math.round(tally[k] / totalV * 100);
     const predV = {
       qh: lastV.p + 1, kill: best, combo, codes, nums,
-      last: lastV, pick: 0
+      last: lastV, pick: 0, votePct: pctV
     };
     await send(cid, formatText(predV, (me && me.stats) || {}, ' 权重扫描'));
     // 切换成投票模式：之后 /now /baoshu 都用它
