@@ -195,9 +195,10 @@ function rate(algo, rows, len){
                 acc:+(a50*100).toFixed(1), raw:a50});
   }
   final.sort((x,y)=>y.raw-x.raw);
-  const out = final.slice(0,8).map(x=>({p0:x.p0,p1:x.p1,m:x.m,mod:x.mod,lo:x.lo,hi:x.hi,acc:x.acc}));
+  const out = final.slice(0,100).map(x=>({p0:x.p0,p1:x.p1,m:x.m,mod:x.mod,lo:x.lo,hi:x.hi,acc:x.acc}));
   console.log('阶段3', ((Date.now()-t2)/1000).toFixed(1)+'s');
   console.log(JSON.stringify(out));
   fs.writeFileSync(__dirname+'/top8_full.json', JSON.stringify(out));
+  fs.writeFileSync(__dirname+'/top100.json', JSON.stringify(out));
   console.log('总耗时', ((Date.now()-t0)/1000).toFixed(1)+'s');
 })();
