@@ -55,6 +55,7 @@ const HELP = `📖 会员使用手册
 ━━━━━━━━━━━━━━
 /tingzhi   停止推送，战绩保留不清零
 /baoshu    再发一次，继续接着推
+/lz        看当前连中几期
 /my        看到期时间 + 累计战绩
 /vote      权重扫描（多组投票定杀组）
 /reset     战绩清零，重新开始
@@ -700,6 +701,24 @@ async function handle(env, msg) {
     });
     await kvPut(env, 'USERS', 'all', users);
     await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按 100 组投票出结果。\n想换回单组：/top8 点数字。');
+    return;
+  }
+
+  if (cmd === '/lz' || cmd === '/lianzhong') {
+    const st = (me && me.stats) || {};
+    const cur = st.streak || 0;
+    const curMiss = st.miss_streak || 0;
+    const lines = [
+      '🔥 当前状态',
+      '',
+      cur > 0 ? `连中：${cur} 期` : (curMiss > 0 ? `连挂：${curMiss} 期` : '还没有记录'),
+      '',
+      `历史最佳：连中 ${st.max_streak || 0} 期 ｜ 连挂 ${st.max_miss || 0} 期`,
+      `累计：共 ${st.total || 0} 期 ｜ 中 ${st.hit || 0} ｜ 挂 ${st.miss || 0}`,
+      '',
+      `特码中 ${st.special || 0} ｜ 双组中 ${st.combo || 0} ｜ 单挑中 ${st.single || 0}`
+    ];
+    await send(cid, lines.join('\n'));
     return;
   }
 
