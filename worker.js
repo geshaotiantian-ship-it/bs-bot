@@ -444,10 +444,13 @@ function voteKill(rows) {
     const h10 = (a.h10 !== undefined) ? a.h10 : a.acc;
     const h27 = (a.h27 !== undefined) ? a.h27 : a.acc;
     const h50 = a.acc;
-    // 三项全满 → 权重最高；缺项越多 → 权重越低
-    const full = [h10, h27, h50].filter(x => x >= 99.5).length;
-    // 三项全满 6.0；两项 3.0；只有 10 期满（新苗子）2.0；其余 0.3
-    const w = full >= 3 ? 6.0 : (full === 2 ? 3.0 : (full === 1 ? 2.0 : 0.3));
+    // 按挂的次数定权重：10 期挂几 + 27 期挂几 + 50 期挂几
+    const miss10 = Math.round(10 * (100 - h10) / 100);
+    const miss27 = Math.round(27 * (100 - h27) / 100);
+    const miss50 = Math.round(50 * (100 - h50) / 100);
+    const totalMiss = miss10 + miss27 + miss50;
+    // 一次不挂 = 20 分，每多挂一次往下掉
+    const w = 20 / (1 + totalMiss);
     const ex = exclPair(a, last.p + 1, last);
     tally[A4[ex]] += w;
   }
