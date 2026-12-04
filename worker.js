@@ -2353,7 +2353,9 @@ function voteKill(rows) {
   if (!pool.length) pool = TOP100;
   voteKill.lastCount = pool.length;
   for (const a of pool) {
-    const w = 20 / (1 + missOf(a));
+    const mis = missOf(a);
+    // 挂 0 次 300、挂 1 次 100、挂 2 次 10、挂 3 次 1
+    const w = mis === 0 ? 300 : (mis === 1 ? 100 : (mis === 2 ? 10 : 1));
     const ex = exclPair(a, last.p + 1, last);
     tally[A4[ex]] += w;
   }
