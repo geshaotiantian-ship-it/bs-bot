@@ -184,106 +184,106 @@ const ab_of = (a, b, c) => {
 
 // 前 8 名（离线扫描结果，命中率 96/94%）
 const TOP100 = [
-  { p0: 3, p1: 5, m: 12, mod: 30, lo: 0.668, hi: 0.864, acc: 100.0 },
-  { p0: 8, p1: 2, m: 16, mod: 31, lo: 0.297, hi: 0.436, acc: 100.0 },
-  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.570, hi: 0.790, acc: 98.0 },
-  { p0: 1, p1: 8, m: 13, mod: 33, lo: 0.122, hi: 0.227, acc: 98.0 },
-  { p0: 4, p1: 2, m: 8, mod: 31, lo: 0.175, hi: 0.398, acc: 98.0 },
-  { p0: 4, p1: 6, m: 3, mod: 31, lo: 0.447, hi: 0.664, acc: 98.0 },
-  { p0: 6, p1: 8, m: 21, mod: 35, lo: 0.607, hi: 0.726, acc: 98.0 },
-  { p0: 6, p1: 10, m: 18, mod: 26, lo: 0.175, hi: 0.398, acc: 98.0 },
-  { p0: 7, p1: 2, m: 23, mod: 31, lo: 0.385, hi: 0.509, acc: 98.0 },
-  { p0: 7, p1: 6, m: 16, mod: 30, lo: 0.121, hi: 0.321, acc: 98.0 },
-  { p0: 8, p1: 5, m: 11, mod: 30, lo: 0.583, hi: 0.723, acc: 98.0 },
-  { p0: 9, p1: 3, m: 15, mod: 26, lo: 0.513, hi: 0.744, acc: 98.0 },
-  { p0: 0, p1: 2, m: 14, mod: 31, lo: 0.648, hi: 0.837, acc: 98.0 },
-  { p0: 2, p1: 4, m: 18, mod: 29, lo: 0.728, hi: 0.949, acc: 98.0 },
-  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.399, hi: 0.612, acc: 96.0 },
-  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.748, hi: 0.956, acc: 96.0 },
-  { p0: 0, p1: 4, m: 12, mod: 27, lo: 0.346, hi: 0.531, acc: 96.0 },
-  { p0: 0, p1: 7, m: 11, mod: 31, lo: 0.423, hi: 0.545, acc: 96.0 },
-  { p0: 1, p1: 6, m: 0, mod: 31, lo: 0.513, hi: 0.744, acc: 96.0 },
-  { p0: 1, p1: 7, m: 1, mod: 26, lo: 0.447, hi: 0.664, acc: 96.0 },
-  { p0: 1, p1: 9, m: 15, mod: 26, lo: 0.246, hi: 0.421, acc: 96.0 },
-  { p0: 1, p1: 12, m: 15, mod: 26, lo: 0.246, hi: 0.421, acc: 96.0 },
-  { p0: 2, p1: 0, m: 18, mod: 26, lo: 0.751, hi: 0.956, acc: 96.0 },
-  { p0: 2, p1: 2, m: 8, mod: 31, lo: 0.607, hi: 0.726, acc: 96.0 },
-  { p0: 2, p1: 7, m: 11, mod: 30, lo: 0.558, hi: 0.668, acc: 96.0 },
-  { p0: 2, p1: 9, m: 16, mod: 31, lo: 0.246, hi: 0.421, acc: 96.0 },
-  { p0: 2, p1: 12, m: 16, mod: 31, lo: 0.246, hi: 0.421, acc: 96.0 },
-  { p0: 4, p1: 1, m: 13, mod: 29, lo: 0.607, hi: 0.726, acc: 96.0 },
-  { p0: 4, p1: 3, m: 23, mod: 29, lo: 0.773, hi: 0.905, acc: 96.0 },
-  { p0: 4, p1: 9, m: 22, mod: 26, lo: 0.410, hi: 0.639, acc: 96.0 },
-  { p0: 4, p1: 11, m: 2, mod: 26, lo: 0.789, hi: 0.890, acc: 96.0 },
-  { p0: 4, p1: 11, m: 18, mod: 29, lo: 0.761, hi: 0.888, acc: 96.0 },
-  { p0: 4, p1: 12, m: 22, mod: 26, lo: 0.410, hi: 0.639, acc: 96.0 },
-  { p0: 5, p1: 0, m: 5, mod: 30, lo: 0.648, hi: 0.837, acc: 96.0 },
-  { p0: 5, p1: 0, m: 13, mod: 29, lo: 0.288, hi: 0.484, acc: 96.0 },
-  { p0: 5, p1: 2, m: 16, mod: 35, lo: 0.400, hi: 0.506, acc: 96.0 },
-  { p0: 5, p1: 13, m: 22, mod: 33, lo: 0.175, hi: 0.398, acc: 96.0 },
-  { p0: 6, p1: 2, m: 20, mod: 26, lo: 0.224, hi: 0.457, acc: 96.0 },
-  { p0: 6, p1: 7, m: 9, mod: 35, lo: 0.751, hi: 0.956, acc: 96.0 },
-  { p0: 6, p1: 9, m: 15, mod: 27, lo: 0.622, hi: 0.793, acc: 96.0 },
-  { p0: 6, p1: 12, m: 15, mod: 27, lo: 0.622, hi: 0.793, acc: 96.0 },
-  { p0: 7, p1: 0, m: 6, mod: 31, lo: 0.410, hi: 0.639, acc: 96.0 },
-  { p0: 7, p1: 0, m: 9, mod: 33, lo: 0.385, hi: 0.509, acc: 96.0 },
-  { p0: 8, p1: 4, m: 14, mod: 33, lo: 0.447, hi: 0.664, acc: 96.0 },
-  { p0: 8, p1: 5, m: 20, mod: 33, lo: 0.297, hi: 0.436, acc: 96.0 },
-  { p0: 8, p1: 11, m: 15, mod: 29, lo: 0.472, hi: 0.666, acc: 96.0 },
-  { p0: 9, p1: 2, m: 1, mod: 26, lo: 0.100, hi: 0.288, acc: 96.0 },
-  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.140, hi: 0.262, acc: 96.0 },
-  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.297, hi: 0.436, acc: 96.0 },
-  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.400, hi: 0.506, acc: 96.0 },
-  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.504, hi: 0.643, acc: 96.0 },
-  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.572, hi: 0.680, acc: 96.0 },
-  { p0: 0, p1: 3, m: 14, mod: 29, lo: 0.545, hi: 0.763, acc: 96.0 },
-  { p0: 0, p1: 4, m: 9, mod: 26, lo: 0.668, hi: 0.864, acc: 96.0 },
-  { p0: 0, p1: 4, m: 14, mod: 29, lo: 0.322, hi: 0.441, acc: 96.0 },
-  { p0: 0, p1: 4, m: 22, mod: 31, lo: 0.607, hi: 0.726, acc: 96.0 },
-  { p0: 0, p1: 5, m: 9, mod: 26, lo: 0.121, hi: 0.334, acc: 96.0 },
-  { p0: 0, p1: 9, m: 8, mod: 33, lo: 0.107, hi: 0.237, acc: 96.0 },
-  { p0: 0, p1: 10, m: 4, mod: 29, lo: 0.616, hi: 0.741, acc: 96.0 },
-  { p0: 0, p1: 12, m: 8, mod: 33, lo: 0.107, hi: 0.237, acc: 96.0 },
-  { p0: 1, p1: 2, m: 21, mod: 28, lo: 0.385, hi: 0.509, acc: 96.0 },
-  { p0: 1, p1: 3, m: 13, mod: 31, lo: 0.558, hi: 0.668, acc: 96.0 },
-  { p0: 1, p1: 3, m: 17, mod: 35, lo: 0.450, hi: 0.561, acc: 96.0 },
-  { p0: 1, p1: 4, m: 15, mod: 27, lo: 0.545, hi: 0.763, acc: 96.0 },
-  { p0: 1, p1: 9, m: 4, mod: 31, lo: 0.622, hi: 0.793, acc: 96.0 },
-  { p0: 1, p1: 10, m: 18, mod: 35, lo: 0.233, hi: 0.396, acc: 96.0 },
-  { p0: 1, p1: 12, m: 4, mod: 31, lo: 0.622, hi: 0.793, acc: 96.0 },
-  { p0: 1, p1: 13, m: 13, mod: 33, lo: 0.224, hi: 0.457, acc: 96.0 },
-  { p0: 2, p1: 3, m: 8, mod: 26, lo: 0.558, hi: 0.668, acc: 96.0 },
-  { p0: 2, p1: 4, m: 13, mod: 28, lo: 0.233, hi: 0.375, acc: 96.0 },
-  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.385, hi: 0.509, acc: 94.0 },
-  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.472, hi: 0.666, acc: 94.0 },
-  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.761, hi: 0.888, acc: 94.0 },
-  { p0: 0, p1: 1, m: 0, mod: 31, lo: 0.129, hi: 0.316, acc: 94.0 },
-  { p0: 0, p1: 1, m: 9, mod: 28, lo: 0.607, hi: 0.726, acc: 94.0 },
-  { p0: 0, p1: 2, m: 13, mod: 29, lo: 0.504, hi: 0.643, acc: 94.0 },
-  { p0: 0, p1: 5, m: 16, mod: 35, lo: 0.773, hi: 0.905, acc: 94.0 },
-  { p0: 0, p1: 7, m: 14, mod: 35, lo: 0.338, hi: 0.507, acc: 94.0 },
-  { p0: 0, p1: 7, m: 16, mod: 33, lo: 0.418, hi: 0.535, acc: 94.0 },
-  { p0: 0, p1: 8, m: 6, mod: 27, lo: 0.504, hi: 0.643, acc: 94.0 },
-  { p0: 0, p1: 13, m: 5, mod: 35, lo: 0.504, hi: 0.643, acc: 94.0 },
-  { p0: 0, p1: 13, m: 8, mod: 35, lo: 0.175, hi: 0.398, acc: 94.0 },
-  { p0: 1, p1: 2, m: 4, mod: 28, lo: 0.751, hi: 0.956, acc: 94.0 },
-  { p0: 1, p1: 6, m: 2, mod: 29, lo: 0.680, hi: 0.879, acc: 94.0 },
-  { p0: 1, p1: 6, m: 3, mod: 31, lo: 0.568, hi: 0.746, acc: 94.0 },
-  { p0: 1, p1: 11, m: 0, mod: 31, lo: 0.129, hi: 0.316, acc: 94.0 },
-  { p0: 1, p1: 11, m: 7, mod: 31, lo: 0.233, hi: 0.396, acc: 94.0 },
-  { p0: 1, p1: 13, m: 6, mod: 31, lo: 0.273, hi: 0.512, acc: 94.0 },
-  { p0: 1, p1: 13, m: 14, mod: 35, lo: 0.115, hi: 0.365, acc: 94.0 },
-  { p0: 2, p1: 1, m: 13, mod: 28, lo: 0.235, hi: 0.395, acc: 94.0 },
-  { p0: 2, p1: 3, m: 10, mod: 26, lo: 0.761, hi: 0.888, acc: 94.0 },
-  { p0: 2, p1: 5, m: 21, mod: 31, lo: 0.568, hi: 0.746, acc: 94.0 },
-  { p0: 2, p1: 6, m: 6, mod: 33, lo: 0.224, hi: 0.457, acc: 94.0 },
-  { p0: 2, p1: 13, m: 9, mod: 33, lo: 0.235, hi: 0.395, acc: 94.0 },
-  { p0: 3, p1: 0, m: 12, mod: 33, lo: 0.140, hi: 0.262, acc: 94.0 },
-  { p0: 3, p1: 1, m: 15, mod: 31, lo: 0.339, hi: 0.585, acc: 94.0 },
-  { p0: 3, p1: 2, m: 19, mod: 27, lo: 0.773, hi: 0.905, acc: 94.0 },
-  { p0: 3, p1: 4, m: 17, mod: 28, lo: 0.346, hi: 0.531, acc: 94.0 },
-  { p0: 3, p1: 5, m: 17, mod: 33, lo: 0.233, hi: 0.375, acc: 94.0 },
-  { p0: 3, p1: 5, m: 20, mod: 30, lo: 0.107, hi: 0.237, acc: 94.0 }
+  { p0: 2, p1: 7, m: 18, mod: 28, lo: 0.430, hi: 0.566, acc: 100.0 },
+  { p0: 4, p1: 7, m: 13, mod: 27, lo: 0.763, hi: 0.875, acc: 100.0 },
+  { p0: 5, p1: 0, m: 0, mod: 33, lo: 0.398, hi: 0.562, acc: 100.0 },
+  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.547, hi: 0.738, acc: 98.0 },
+  { p0: 0, p1: 4, m: 20, mod: 31, lo: 0.621, hi: 0.757, acc: 98.0 },
+  { p0: 2, p1: 2, m: 21, mod: 35, lo: 0.588, hi: 0.825, acc: 98.0 },
+  { p0: 2, p1: 10, m: 22, mod: 31, lo: 0.300, hi: 0.401, acc: 98.0 },
+  { p0: 3, p1: 9, m: 3, mod: 31, lo: 0.693, hi: 0.874, acc: 98.0 },
+  { p0: 3, p1: 12, m: 3, mod: 31, lo: 0.693, hi: 0.874, acc: 98.0 },
+  { p0: 4, p1: 3, m: 4, mod: 26, lo: 0.621, hi: 0.757, acc: 98.0 },
+  { p0: 5, p1: 1, m: 15, mod: 33, lo: 0.162, hi: 0.351, acc: 98.0 },
+  { p0: 6, p1: 7, m: 2, mod: 30, lo: 0.588, hi: 0.825, acc: 98.0 },
+  { p0: 7, p1: 7, m: 0, mod: 29, lo: 0.430, hi: 0.566, acc: 98.0 },
+  { p0: 8, p1: 2, m: 21, mod: 29, lo: 0.579, hi: 0.749, acc: 98.0 },
+  { p0: 0, p1: 0, m: 4, mod: 31, lo: 0.547, hi: 0.738, acc: 98.0 },
+  { p0: 0, p1: 8, m: 7, mod: 30, lo: 0.617, hi: 0.829, acc: 98.0 },
+  { p0: 0, p1: 8, m: 18, mod: 31, lo: 0.664, hi: 0.812, acc: 98.0 },
+  { p0: 2, p1: 5, m: 14, mod: 29, lo: 0.570, hi: 0.795, acc: 98.0 },
+  { p0: 3, p1: 2, m: 16, mod: 33, lo: 0.305, hi: 0.488, acc: 98.0 },
+  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.274, hi: 0.392, acc: 96.0 },
+  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.398, hi: 0.562, acc: 96.0 },
+  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.442, hi: 0.656, acc: 96.0 },
+  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.780, hi: 0.886, acc: 96.0 },
+  { p0: 0, p1: 0, m: 0, mod: 33, lo: 0.353, hi: 0.470, acc: 96.0 },
+  { p0: 0, p1: 0, m: 5, mod: 28, lo: 0.226, hi: 0.394, acc: 96.0 },
+  { p0: 0, p1: 1, m: 9, mod: 30, lo: 0.612, hi: 0.738, acc: 96.0 },
+  { p0: 0, p1: 2, m: 1, mod: 31, lo: 0.305, hi: 0.488, acc: 96.0 },
+  { p0: 0, p1: 8, m: 17, mod: 26, lo: 0.495, hi: 0.709, acc: 96.0 },
+  { p0: 0, p1: 9, m: 0, mod: 35, lo: 0.693, hi: 0.874, acc: 96.0 },
+  { p0: 0, p1: 9, m: 15, mod: 35, lo: 0.698, hi: 0.805, acc: 96.0 },
+  { p0: 0, p1: 11, m: 6, mod: 29, lo: 0.589, hi: 0.828, acc: 96.0 },
+  { p0: 0, p1: 12, m: 0, mod: 35, lo: 0.693, hi: 0.874, acc: 96.0 },
+  { p0: 0, p1: 12, m: 15, mod: 35, lo: 0.698, hi: 0.805, acc: 96.0 },
+  { p0: 1, p1: 8, m: 19, mod: 27, lo: 0.570, hi: 0.795, acc: 96.0 },
+  { p0: 1, p1: 11, m: 21, mod: 33, lo: 0.305, hi: 0.488, acc: 96.0 },
+  { p0: 2, p1: 3, m: 23, mod: 28, lo: 0.362, hi: 0.565, acc: 96.0 },
+  { p0: 2, p1: 11, m: 2, mod: 27, lo: 0.763, hi: 0.875, acc: 96.0 },
+  { p0: 2, p1: 11, m: 2, mod: 29, lo: 0.793, hi: 0.935, acc: 96.0 },
+  { p0: 3, p1: 7, m: 1, mod: 31, lo: 0.442, hi: 0.656, acc: 96.0 },
+  { p0: 4, p1: 7, m: 10, mod: 30, lo: 0.854, hi: 0.983, acc: 96.0 },
+  { p0: 4, p1: 9, m: 23, mod: 29, lo: 0.393, hi: 0.548, acc: 96.0 },
+  { p0: 4, p1: 12, m: 23, mod: 29, lo: 0.393, hi: 0.548, acc: 96.0 },
+  { p0: 5, p1: 3, m: 19, mod: 35, lo: 0.386, hi: 0.565, acc: 96.0 },
+  { p0: 5, p1: 10, m: 2, mod: 30, lo: 0.398, hi: 0.562, acc: 96.0 },
+  { p0: 6, p1: 0, m: 0, mod: 35, lo: 0.398, hi: 0.562, acc: 96.0 },
+  { p0: 6, p1: 1, m: 4, mod: 35, lo: 0.589, hi: 0.735, acc: 96.0 },
+  { p0: 6, p1: 4, m: 16, mod: 28, lo: 0.477, hi: 0.648, acc: 96.0 },
+  { p0: 6, p1: 5, m: 12, mod: 27, lo: 0.589, hi: 0.735, acc: 96.0 },
+  { p0: 6, p1: 13, m: 15, mod: 31, lo: 0.589, hi: 0.735, acc: 96.0 },
+  { p0: 7, p1: 1, m: 19, mod: 31, lo: 0.159, hi: 0.354, acc: 96.0 },
+  { p0: 7, p1: 1, m: 19, mod: 35, lo: 0.300, hi: 0.401, acc: 96.0 },
+  { p0: 9, p1: 0, m: 0, mod: 27, lo: 0.386, hi: 0.565, acc: 96.0 },
+  { p0: 9, p1: 0, m: 19, mod: 35, lo: 0.305, hi: 0.488, acc: 96.0 },
+  { p0: 9, p1: 9, m: 2, mod: 30, lo: 0.752, hi: 0.964, acc: 96.0 },
+  { p0: 9, p1: 12, m: 2, mod: 30, lo: 0.752, hi: 0.964, acc: 96.0 },
+  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.159, hi: 0.354, acc: 96.0 },
+  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.305, hi: 0.488, acc: 96.0 },
+  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.577, hi: 0.794, acc: 96.0 },
+  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.648, hi: 0.794, acc: 96.0 },
+  { p0: 0, p1: 3, m: 23, mod: 30, lo: 0.459, hi: 0.656, acc: 96.0 },
+  { p0: 0, p1: 4, m: 21, mod: 30, lo: 0.621, hi: 0.757, acc: 96.0 },
+  { p0: 0, p1: 5, m: 7, mod: 35, lo: 0.196, hi: 0.410, acc: 96.0 },
+  { p0: 0, p1: 7, m: 17, mod: 35, lo: 0.519, hi: 0.715, acc: 96.0 },
+  { p0: 0, p1: 8, m: 21, mod: 33, lo: 0.699, hi: 0.870, acc: 96.0 },
+  { p0: 0, p1: 11, m: 11, mod: 29, lo: 0.241, hi: 0.479, acc: 96.0 },
+  { p0: 1, p1: 0, m: 15, mod: 29, lo: 0.763, hi: 0.875, acc: 96.0 },
+  { p0: 1, p1: 4, m: 16, mod: 30, lo: 0.778, hi: 0.983, acc: 96.0 },
+  { p0: 1, p1: 7, m: 0, mod: 28, lo: 0.687, hi: 0.789, acc: 96.0 },
+  { p0: 1, p1: 9, m: 7, mod: 33, lo: 0.752, hi: 0.964, acc: 96.0 },
+  { p0: 1, p1: 10, m: 8, mod: 27, lo: 0.300, hi: 0.401, acc: 96.0 },
+  { p0: 1, p1: 12, m: 7, mod: 33, lo: 0.752, hi: 0.964, acc: 96.0 },
+  { p0: 1, p1: 13, m: 15, mod: 31, lo: 0.752, hi: 0.964, acc: 96.0 },
+  { p0: 2, p1: 4, m: 13, mod: 27, lo: 0.630, hi: 0.837, acc: 96.0 },
+  { p0: 2, p1: 13, m: 4, mod: 31, lo: 0.588, hi: 0.825, acc: 96.0 },
+  { p0: 3, p1: 2, m: 0, mod: 28, lo: 0.305, hi: 0.488, acc: 96.0 },
+  { p0: 3, p1: 3, m: 4, mod: 31, lo: 0.589, hi: 0.828, acc: 96.0 },
+  { p0: 3, p1: 3, m: 16, mod: 31, lo: 0.430, hi: 0.566, acc: 96.0 },
+  { p0: 3, p1: 7, m: 1, mod: 33, lo: 0.442, hi: 0.656, acc: 96.0 },
+  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.276, hi: 0.385, acc: 94.0 },
+  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.281, hi: 0.403, acc: 94.0 },
+  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.393, hi: 0.548, acc: 94.0 },
+  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.784, hi: 0.967, acc: 94.0 },
+  { p0: 0, p1: 0, m: 0, mod: 27, lo: 0.818, hi: 0.942, acc: 94.0 },
+  { p0: 1, p1: 0, m: 22, mod: 33, lo: 0.687, hi: 0.789, acc: 94.0 },
+  { p0: 1, p1: 2, m: 17, mod: 27, lo: 0.752, hi: 0.964, acc: 94.0 },
+  { p0: 1, p1: 2, m: 17, mod: 26, lo: 0.577, hi: 0.794, acc: 94.0 },
+  { p0: 1, p1: 4, m: 13, mod: 28, lo: 0.589, hi: 0.735, acc: 94.0 },
+  { p0: 1, p1: 9, m: 5, mod: 33, lo: 0.854, hi: 0.983, acc: 94.0 },
+  { p0: 1, p1: 9, m: 15, mod: 33, lo: 0.473, hi: 0.722, acc: 94.0 },
+  { p0: 1, p1: 11, m: 21, mod: 35, lo: 0.424, hi: 0.571, acc: 94.0 },
+  { p0: 1, p1: 12, m: 5, mod: 33, lo: 0.854, hi: 0.983, acc: 94.0 },
+  { p0: 1, p1: 12, m: 15, mod: 33, lo: 0.473, hi: 0.722, acc: 94.0 },
+  { p0: 2, p1: 0, m: 6, mod: 29, lo: 0.640, hi: 0.871, acc: 94.0 },
+  { p0: 2, p1: 1, m: 10, mod: 29, lo: 0.276, hi: 0.385, acc: 94.0 },
+  { p0: 2, p1: 1, m: 23, mod: 30, lo: 0.589, hi: 0.828, acc: 94.0 },
+  { p0: 2, p1: 2, m: 16, mod: 30, lo: 0.495, hi: 0.709, acc: 94.0 },
+  { p0: 2, p1: 6, m: 8, mod: 33, lo: 0.763, hi: 0.875, acc: 94.0 },
+  { p0: 2, p1: 7, m: 14, mod: 28, lo: 0.393, hi: 0.548, acc: 94.0 },
+  { p0: 2, p1: 8, m: 13, mod: 33, lo: 0.398, hi: 0.562, acc: 94.0 },
+  { p0: 2, p1: 9, m: 9, mod: 26, lo: 0.362, hi: 0.565, acc: 94.0 }
 ];
 const TOP8 = TOP100.slice(0, 8);
 
@@ -370,17 +370,55 @@ function daysLeft(exp) {
 }
 
 async function fetchRows(limit) {
-  const r = await fetch(`https://jnd28.pw/api/kj?limit=${limit || 30}&_=${Date.now()}`);
-  const j = await r.json();
-  const rows = [];
-  (j.data || []).forEach(x => {
-    const n = String(x.pc28 || '').split('+').map(Number);
-    if (n.length !== 3 || isNaN(n[0])) return;
-    const s = (x.he === undefined || x.he === null) ? n[0] + n[1] + n[2] : Number(x.he);
-    rows.push({ p: Number(x.qh), a: n[0], b: n[1], c: n[2], s, c2: cls_of(s), ab: ab_of(n[0], n[1], n[2]) });
-  });
-  rows.sort((a, b) => a.p - b.p);
-  return rows;
+  const n = limit || 30;
+  const sources = [
+    {
+      url: `https://jnd28.pw/api/kj?limit=${n}`,
+      parse: j => (j.data || []).map(x => {
+        const p = String(x.pc28 || '').split('+').map(Number);
+        if (p.length !== 3 || isNaN(p[0])) return null;
+        const s = (x.he === undefined || x.he === null) ? p[0] + p[1] + p[2] : Number(x.he);
+        return { p: Number(x.qh), a: p[0], b: p[1], c: p[2], s };
+      }).filter(Boolean)
+    },
+    {
+      url: `https://pc28.help/api/kj.json?nbr=${n}`,
+      parse: j => (j.data || []).map(x => {
+        const p = String(x.number || '').split('+').map(Number);
+        if (p.length !== 3 || isNaN(p[0])) return null;
+        const s = Number(x.num);
+        return { p: Number(x.nbr), a: p[0], b: p[1], c: p[2], s: isNaN(s) ? p[0]+p[1]+p[2] : s };
+      }).filter(Boolean)
+    },
+    {
+      url: `https://kj.pc28.im/api/kj.json?nbr=${n}`,
+      parse: j => (j.data || []).map(x => {
+        const p = Array.isArray(x.parts) ? x.parts : String(x.number || '').split('+').map(Number);
+        if (p.length !== 3 || isNaN(p[0])) return null;
+        const s = Number(x.sum !== undefined ? x.sum : x.num);
+        return { p: Number(x.nbr || x.issue), a: p[0], b: p[1], c: p[2], s: isNaN(s) ? p[0]+p[1]+p[2] : s };
+      }).filter(Boolean)
+    }
+  ];
+
+  for (const src of sources) {
+    try {
+      const r = await fetch(src.url + '&_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
+      if (!r.ok) continue;
+      const txt = await r.text();
+      if (!txt.trim().startsWith('{') && !txt.trim().startsWith('[')) continue;  // 502 HTML 页
+      const rows = src.parse(JSON.parse(txt));
+      if (rows.length >= 10) {
+        rows.sort((a, b) => a.p - b.p);
+        rows.forEach(x => {
+          x.c2 = cls_of(x.s);
+          x.ab = ab_of(x.a, x.b, x.c);
+        });
+        return rows;
+      }
+    } catch (e) { /* 换下一个源 */ }
+  }
+  return [];
 }
 
 // ===================== 报数 =====================

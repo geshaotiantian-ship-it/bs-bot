@@ -129,18 +129,57 @@ function exclPair(algo, P, pv) {
 
 
 async function fetchRows(limit){
-  const t = await get(`https://jnd28.pw/api/kj?limit=${limit}&_=${Date.now()}`);
-  const j = JSON.parse(t);
-  const rows = [];
-  (j.data || []).forEach(x => {
-    const n = String(x.pc28 || '').split('+').map(Number);
-    if (n.length !== 3 || isNaN(n[0])) return;
-    const s = (x.he === undefined || x.he === null) ? n[0] + n[1] + n[2] : Number(x.he);
-    rows.push({ p: Number(x.qh), a: n[0], b: n[1], c: n[2], s, c2: cls_of(s), ab: ab_of(n[0], n[1], n[2]) });
-  });
-  rows.sort((a, b) => a.p - b.p);
-  return rows;
+  const n = limit || 30;
+  const sources = [
+    {
+      url: `https://jnd28.pw/api/kj?limit=${n}`,
+      parse: j => (j.data || []).map(x => {
+        const p = String(x.pc28 || '').split('+').map(Number);
+        if (p.length !== 3 || isNaN(p[0])) return null;
+        const s = (x.he === undefined || x.he === null) ? p[0] + p[1] + p[2] : Number(x.he);
+        return { p: Number(x.qh), a: p[0], b: p[1], c: p[2], s };
+      }).filter(Boolean)
+    },
+    {
+      url: `https://pc28.help/api/kj.json?nbr=${n}`,
+      parse: j => (j.data || []).map(x => {
+        const p = String(x.number || '').split('+').map(Number);
+        if (p.length !== 3 || isNaN(p[0])) return null;
+        const s = Number(x.num);
+        return { p: Number(x.nbr), a: p[0], b: p[1], c: p[2], s: isNaN(s) ? p[0]+p[1]+p[2] : s };
+      }).filter(Boolean)
+    },
+    {
+      url: `https://kj.pc28.im/api/kj.json?nbr=${n}`,
+      parse: j => (j.data || []).map(x => {
+        const p = Array.isArray(x.parts) ? x.parts : String(x.number || '').split('+').map(Number);
+        if (p.length !== 3 || isNaN(p[0])) return null;
+        const s = Number(x.sum !== undefined ? x.sum : x.num);
+        return { p: Number(x.nbr || x.issue), a: p[0], b: p[1], c: p[2], s: isNaN(s) ? p[0]+p[1]+p[2] : s };
+      }).filter(Boolean)
+    }
+  ];
+
+  for (const src of sources) {
+    try {
+      const r = await fetch(src.url + '&_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
+      if (!r.ok) continue;
+      const txt = await r.text();
+      if (!txt.trim().startsWith('{') && !txt.trim().startsWith('[')) continue;  // 502 HTML 页
+      const rows = src.parse(JSON.parse(txt));
+      if (rows.length >= 10) {
+        rows.sort((a, b) => a.p - b.p);
+        rows.forEach(x => {
+          x.c2 = cls_of(x.s);
+          x.ab = ab_of(x.a, x.b, x.c);
+        });
+        return rows;
+      }
+    } catch (e) { /* 换下一个源 */ }
+  }
+  return [];
 }
+
 
 function rate(algo, rows, len){
   let hit=0, n=0;
