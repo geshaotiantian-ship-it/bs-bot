@@ -446,7 +446,8 @@ function voteKill(rows) {
     const h50 = a.acc;
     // 三项全满 → 权重最高；缺项越多 → 权重越低
     const full = [h10, h27, h50].filter(x => x >= 99.5).length;
-    const w = full >= 3 ? 6.0 : (full === 2 ? 2.5 : (full === 1 ? 1.0 : 0.3));
+    // 三项全满 6.0；两项 3.0；只有 10 期满（新苗子）2.0；其余 0.3
+    const w = full >= 3 ? 6.0 : (full === 2 ? 3.0 : (full === 1 ? 2.0 : 0.3));
     const ex = exclPair(a, last.p + 1, last);
     tally[A4[ex]] += w;
   }
