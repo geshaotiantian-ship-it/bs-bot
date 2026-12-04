@@ -518,7 +518,14 @@ function formatText(pred, stats, tag) {
     `❌ 杀组：${pred.kill}`,
     `✅ 双组：${pred.combo[0]} ${pred.combo[1]}`,
     `🎰 特码：${pred.nums.join(' ')}`,
-    ...(pred.votePct ? ['', `🗳 100组投票：${A4.map(k => k + ' ' + pred.votePct[k] + '%').join(' ｜ ')}`] : []),
+    ...(pred.votePct ? (() => {
+      const arr = A4.map(k => [k, pred.votePct[k] || 0]).sort((a, b) => b[1] - a[1]);
+      const top = arr[0][1];
+      const hint = top >= 45 ? '🟢 共识明显，把握较大'
+                 : (top >= 35 ? '🟡 分歧中等'
+                 : '⚠️ 分歧较大，谨慎参考');
+      return ['', `🗳 100组投票：${A4.map(k => k + ' ' + pred.votePct[k] + '%').join(' ｜ ')}`, hint];
+    })() : []),
     '',
     '📊 我的战绩：',
     `共 ${st.total || 0} 期 ｜ 中 ${st.hit || 0} ｜ 挂 ${st.miss || 0}`,
