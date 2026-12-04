@@ -230,11 +230,15 @@ function rate(algo, rows, len){
     const key = `${c.p0}_${c.p1}_${c.m}_${c.mod}_${c.lo.toFixed(3)}_${c.hi.toFixed(3)}`;
     if(seen.has(key))continue;
     seen.add(key);
+    const a10 = rate({p0:c.p0,p1:c.p1,m:c.m,mod:c.mod,lo:c.lo,hi:c.hi}, rows, 10);
+    const a27 = rate({p0:c.p0,p1:c.p1,m:c.m,mod:c.mod,lo:c.lo,hi:c.hi}, rows, 27);
     final.push({p0:c.p0,p1:c.p1,m:c.m,mod:c.mod,lo:+c.lo.toFixed(3),hi:+c.hi.toFixed(3),
-                acc:+(a50*100).toFixed(1), raw:a50});
+                acc:+(a50*100).toFixed(1), h10:+(a10*100).toFixed(0),
+                h27:+(a27*100).toFixed(0), raw:a50});
   }
   final.sort((x,y)=>y.raw-x.raw);
-  const out = final.slice(0,100).map(x=>({p0:x.p0,p1:x.p1,m:x.m,mod:x.mod,lo:x.lo,hi:x.hi,acc:x.acc}));
+  const out = final.slice(0,100).map(x=>({p0:x.p0,p1:x.p1,m:x.m,mod:x.mod,lo:x.lo,hi:x.hi,
+    acc:x.acc, h10:x.h10, h27:x.h27}));
   console.log('阶段3', ((Date.now()-t2)/1000).toFixed(1)+'s');
   console.log(JSON.stringify(out));
   fs.writeFileSync(__dirname+'/top8_full.json', JSON.stringify(out));
