@@ -2348,9 +2348,9 @@ function voteKill(rows) {
          + Math.round(27 * (100 - h27) / 100)
          + Math.round(50 * (100 - h50) / 100);
   };
-  // 回测最优：挂 ≤3 的组里取前 50 个，等权投票（80% 胜率）
-  let pool = TOP100.filter(a => missOf(a) <= 3).slice(0, 50);
-  if (!pool.length) pool = TOP100.slice(0, 50);
+  // 回测最优（439 期 83.1%）：挂 ≤3 的组里取前 40 个，等权投票
+  let pool = TOP100.filter(a => missOf(a) <= 3).slice(0, 40);
+  if (!pool.length) pool = TOP100.slice(0, 40);
   for (const a of pool) {
     const ex = exclPair(a, last.p + 1, last);
     tally[A4[ex]] += 1;
