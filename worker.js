@@ -995,6 +995,21 @@ async function buildPred(env, rank) {
   const last = rows[rows.length - 1];
   const qh = last.p + 1;
 
+  // ★ 当期答案锁定：参数 10 分钟一变，不能让同一期出现两个答案
+  const ck = 'k' + qh + '_' + (rank === 0 ? 'v' : rank);
+  try {
+    const hit = await kvGet(env, 'STATS', ck, null);
+    if (hit && hit.kill) {
+      const { combo, codes } = codesFor(hit.kill, last);
+      const nums = [];
+      combo.forEach(c => nums.push(...codes[c]));
+      nums.sort((a, b) => a - b);
+      return { qh, kill: hit.kill, combo, codes, nums, last, pick: rank || 1,
+               votePct: hit.votePct || null, votePool: hit.votePool || 0,
+               voteTie: false, voteTopVotes: hit.voteTopVotes || 0 };
+    }
+  } catch (e) {}
+
   let kill, votePct = null, votePool = 0, voteTie = false, voteTopVotes = 0;
   if (rank === 0) {
     const v = voteKill(rows);        // 0 = 权重投票模式
@@ -1011,6 +1026,11 @@ async function buildPred(env, rank) {
   const nums = [];
   combo.forEach(c => nums.push(...codes[c]));
   nums.sort((a, b) => a - b);
+
+  // 首次算出答案 → 记下来，这期后面再问都用这个
+  try {
+    await kvPut(env, 'STATS', ck, { kill, votePct, votePool, voteTopVotes, at: Date.now() });
+  } catch (e) {}
 
   return { qh, kill, combo, codes, nums, last, pick: rank || 1, votePct, votePool, voteTie, voteTopVotes };
 }
