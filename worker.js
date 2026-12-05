@@ -2856,7 +2856,7 @@ async function handle(env, msg) {
       return;
     }
     // 取所有访问过的人
-    const visitors = await kvGet(env, 'STATS', 'visitors', {});
+    const visitors = await kvGet(env, 'CONF', 'visitors', {});
     const ids = Object.keys(visitors);
     if (!ids.length) { await send(cid, '还没有访客记录'); return; }
 
