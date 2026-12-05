@@ -19,7 +19,7 @@ const top = JSON.parse(fs.readFileSync(path.join(__dirname, 'top8_full.json'), '
 console.log('扫描结果前 3：', top.slice(0, 3).map(a => a.acc + '%').join(', '));
 
 const lines = top.map(a =>
-  `  { p0: ${a.p0}, p1: ${a.p1}, m: ${a.m}, mod: ${a.mod}, lo: ${a.lo.toFixed(3)}, hi: ${a.hi.toFixed(3)}, acc: ${a.acc.toFixed(1)} }`);
+  `  { p0: ${a.p0}, p1: ${a.p1}, m: ${a.m}, mod: ${a.mod}, lo: ${a.lo.toFixed(3)}, hi: ${a.hi.toFixed(3)}, acc: ${a.acc.toFixed(1)}, h10: ${a.h10 !== undefined ? a.h10 : a.acc}, h27: ${a.h27 !== undefined ? a.h27 : a.acc} }`);
 const block = 'const TOP100 = [\n' + lines.join(',\n') + '\n];\nconst TOP8 = TOP100.slice(0, 8);';
 
 const wp = path.join(__dirname, 'worker.js');
