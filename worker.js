@@ -2430,9 +2430,9 @@ function formatText(pred, stats, tag) {
     ...(pred.votePct ? (() => {
       const arr = A4.map(k => [k, pred.votePct[k] || 0]).sort((a, b) => b[1] - a[1]);
       const top = arr[0][1];
-      const hint = top >= 45 ? '🟢 共识明显，把握较大'
-                 : (top >= 35 ? '🟡 分歧中等'
-                 : '⚠️ 分歧较大，谨慎参考');
+      const hint = top >= 40 ? '🟢 把握较大，可正常跟'
+                 : (top >= 30 ? '🟡 把握一般'
+                 : '⚠️ 低把握，建议观望或轻仓');
       return ['', `🗳 ${pred.votePool || ''}组投票：${A4.map(k => k + ' ' + pred.votePct[k] + '%').join(' ｜ ')}`, hint];
     })() : []),
     '',
