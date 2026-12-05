@@ -2360,20 +2360,23 @@ function voteKill(rows) {
     const ex = exclPair(a, last.p + 1, last);
     tally[A4[ex]] += w;
   }
-  // 按票数从高到低排序
-  const ranked = A4.map(k => [k, tally[k]]).sort((a, b) => b[1] - a[1]);
+  // 谁的加权票数最高就杀谁，不做任何人为干预
+  let best = null, bestW = -1;
+  for (const k in tally) if (tally[k] > bestW) { bestW = tally[k]; best = k; }
 
-  // 抑制重复：如果某类在最近 15 期里已经杀了 6 次以上，就避开它
-  const recent = voteKill.recent || [];
-  let best = ranked[0][0];
-  const tooFreq = k => recent.filter(x => x === k).length >= 6;
-  for (const [k] of ranked) {
-    if (!tooFreq(k)) { best = k; break; }
+  // 平票时按 50 期命中率再比一次
+  const tied = Object.entries(tally).filter(([, v]) => Math.abs(v - bestW) < 1e-9).map(([k]) => k);
+  if (tied.length > 1) {
+    const wT = {};
+    tied.forEach(k => { wT[k] = 0; });
+    for (const a of pool) {
+      const k = A4[exclPair(a, last.p + 1, last)];
+      if (tied.indexOf(k) >= 0) wT[k] += (a.acc || 90) / 100;
+    }
+    let wB = tied[0], wV = -1;
+    for (const k of tied) if (wT[k] > wV) { wV = wT[k]; wB = k; }
+    best = wB;
   }
-  // 如果四类都太频（不可能），退回票数最高
-  if (ranked.every(([k]) => tooFreq(k))) best = ranked[0][0];
-
-  voteKill.recent = recent.concat([best]).slice(-15);
 
   const total = Object.values(tally).reduce((a, b) => a + b, 0) || 1;
   const pct = {};
