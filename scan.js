@@ -198,10 +198,10 @@ function rate(algo, rows, len){
 
   const t0=Date.now();
   const pool=[];
-  for(let li=0; li<791; li++){
-    const lo = 0.100 + li*0.001;
-    for(let wi=0; wi<151; wi++){
-      const hi = Math.min(lo + 0.100 + wi*0.001, 0.999);
+  for(let li=0; li<901; li++){
+    const lo = 0.050 + li*0.001;
+    for(let wi=0; wi<351; wi++){
+      const hi = Math.min(lo + 0.050 + wi*0.001, 0.999);
       pool.push({a: rate({p0:0,p1:0,m:0,mod:27,lo,hi}, rows, 50), lo, hi});
     }
   }
@@ -237,7 +237,12 @@ function rate(algo, rows, len){
                 h27:+(a27*100).toFixed(0), raw:a50});
   }
   final.sort((x,y)=>y.raw-x.raw);
-  const out = final.slice(0,2000).map(x=>({p0:x.p0,p1:x.p1,m:x.m,mod:x.mod,lo:x.lo,hi:x.hi,
+  const missTot = x => Math.round(10*(100-(x.h10===undefined?x.acc:x.h10))/100)
+                        + Math.round(27*(100-(x.h27===undefined?x.acc:x.h27))/100)
+                        + Math.round(50*(100-x.acc)/100);
+  const kept = final.filter(x => missTot(x) <= 4);
+  console.log('挂<=4 的组:', kept.length, '（候选', final.length, '）');
+  const out = kept.slice(0,2000).map(x=>({p0:x.p0,p1:x.p1,m:x.m,mod:x.mod,lo:x.lo,hi:x.hi,
     acc:x.acc, h10:x.h10, h27:x.h27}));
   console.log('阶段3', ((Date.now()-t2)/1000).toFixed(1)+'s');
   console.log(JSON.stringify(out));
