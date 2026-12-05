@@ -819,14 +819,13 @@ function voteKill(rows) {
          + Math.round(27 * (100 - h27) / 100)
          + Math.round(50 * (100 - h50) / 100);
   };
-  // 4 万期双优验证：前 500 组 + 线性权重（胜率 78.3%、最大连中 35 期）
+  // 4 万期三优验证：前 400 组 + 等权（胜率 76.4% ｜ 连中 28 期 ｜ 连挂 4 期）
   const byMiss = TOP100.slice().sort((x, y) => missOf(x) - missOf(y));
-  let pool = byMiss.slice(0, 500);
-  if (!pool.length) pool = TOP100.slice(0, 500);
+  let pool = byMiss.slice(0, 400);
+  if (!pool.length) pool = TOP100.slice(0, 400);
   for (const a of pool) {
-    const w = 1 / (1 + missOf(a));
     const ex = exclPair(a, last.p + 1, last);
-    tally[A4[ex]] += w;
+    tally[A4[ex]] += 1;
   }
   // 谁的加权票数最高就杀谁，不做任何人为干预
   let best = null, bestW = -1;
