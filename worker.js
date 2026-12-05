@@ -737,8 +737,9 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 function daysLeft(exp) {
   if (!exp) return -999;
-  const d = (new Date(exp).getTime() - Date.now()) / 86400000;
-  return Math.floor(d);
+  const t = new Date(exp).getTime();
+  if (isNaN(t)) return -999;
+  return (t - Date.now()) / 86400000;   // 保留小数，便于精确判断
 }
 
 async function fetchRows(limit) {
@@ -1019,16 +1020,19 @@ async function handle(env, msg) {
 
     const days = c.days || 30;
     const old = me && me.expire;
-    const base = (old && daysLeft(old) > 0) ? new Date(old) : new Date();
-    base.setDate(base.getDate() + days);
-    const exp = base.toISOString().slice(0, 10);
+    // 续费从原到期时间叠加；新开从现在算（24 小时制，不是到零点）
+    const baseMs = (old && new Date(old).getTime() > Date.now())
+      ? new Date(old).getTime()
+      : Date.now();
+    const exp = new Date(baseMs + days * 86400000).toISOString();
 
     c.used_by = uid; c.used_at = today();
     cards[code] = c;
     users[uid] = { expire: exp, code, name: msg.from.first_name || '' };
     await kvPut(env, 'CARDS', 'all', cards);
     await kvPut(env, 'USERS', 'all', users);
-    await send(cid, `✅ 激活成功\n有效期至：${exp}（还剩 ${daysLeft(exp)} 天）\n开奖后会自动收到报数。`);
+    const expBj = new Date(new Date(exp).getTime() + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
+    await send(cid, `✅ 激活成功\n有效期至：${expBj}（北京时间）\n还剩 ${Math.floor(daysLeft(exp))} 天 ${Math.floor((daysLeft(exp) % 1) * 24)} 小时\n开奖后会自动收到报数。`);
     return;
   }
 
@@ -1036,7 +1040,9 @@ async function handle(env, msg) {
     if (!me) { await send(cid, `你还没有激活。购买卡密联系 ${CONTACT}`); return; }
     const d = daysLeft(me.expire);
     const st = me.stats || {};
-    await send(cid, `📅 到期：${me.expire}\n${d >= 0 ? '还剩 ' + d + ' 天' : '❌ 已过期'}\n\n`
+    const meBj = new Date(new Date(me.expire).getTime() + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
+    const dh = d >= 0 ? `还剩 ${Math.floor(d)} 天 ${Math.floor((d % 1) * 24)} 小时` : '❌ 已过期';
+    await send(cid, `📅 到期：${meBj}（北京时间）\n${dh}\n\n`
       + `📊 我的战绩：\n共 ${st.total || 0} 期 ｜ 中 ${st.hit || 0} ｜ 挂 ${st.miss || 0}\n`
       + `最大连中 ${st.max_streak || 0} ｜ 最大连挂 ${st.max_miss || 0}\n`
       + `特码中 ${st.special || 0} ｜ 双组中 ${st.combo || 0} ｜ 单挑中 ${st.single || 0}`);
