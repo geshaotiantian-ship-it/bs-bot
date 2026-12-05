@@ -1501,8 +1501,14 @@ function isClosed() {
 }
 
 // ===================== 定时推送 =====================
+let pushLockTs = 0;
+
 async function pushAll(env) {
   if (isClosed()) return 'closed';
+
+  // 推送锁：同一 Worker 实例 45 秒内只跑一次（不耗 KV）
+  if (Date.now() - pushLockTs < 45000) return 'locked';
+  pushLockTs = Date.now();
 
   const rows = await fetchRows(200);      // 多拉一些，防止停盘后找不到待判定的期
   if (!rows.length) return 'nodata';
