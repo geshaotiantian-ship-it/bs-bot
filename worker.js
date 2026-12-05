@@ -99,7 +99,8 @@ const ADMIN_HELP = `🔧 管理员命令
 推送
   /baoshu         开始自动报数
   /tingzhi        停止报数（战绩保留）
-  /push           手动推一期`;
+  /push           手动推一期
+  /说 内容         广播给所有访客`;
 
 // ===================== 算法（与 悲秋伤春报数.py 同源）=====================
 const A4 = ['小双', '小单', '大双', '大单'];
@@ -2844,6 +2845,38 @@ async function handle(env, msg) {
       await kvPut(env, 'USERS', 'all', users);
     }
     await send(cid, '⏹ 已停止报数，战绩保留。\n发送 /baoshu 可重新开始。');
+    return;
+  }
+
+  if (cmd === '/说' || cmd === '/say' || cmd === '/bc') {
+    if (!isAdmin) return;
+    const msg = args.join(' ').trim();
+    if (!msg) {
+      await send(cid, '用法：/说 要发送的内容\n会发给所有打开过机器人的人');
+      return;
+    }
+    // 取所有访问过的人
+    const visitors = await kvGet(env, 'STATS', 'visitors', {});
+    const ids = Object.keys(visitors);
+    if (!ids.length) { await send(cid, '还没有访客记录'); return; }
+
+    const bans = (await kvGet(env, 'CONF', 'conf', {})).bans || {};
+    const targets = ids.filter(id => !(bans[id] && (bans[id].until === 0 || bans[id].until > Date.now())));
+
+    await send(cid, `📢 开始广播给 ${targets.length} 人…`);
+    let ok = 0, fail = 0;
+    const LIMIT = 40;                       // 免费版子请求上限 50，留余量
+    for (let i = 0; i < targets.length; i++) {
+      try {
+        await send(targets[i], msg);
+        ok++;
+      } catch (e) { fail++; }
+      if ((i + 1) % LIMIT === 0) {
+        await send(cid, `⏳ 已发 ${ok}/${targets.length}，剩余 ${targets.length - ok - fail} 人请再发一次 /说`);
+        return;
+      }
+    }
+    await send(cid, `✅ 广播完成：成功 ${ok} ｜ 失败 ${fail}`);
     return;
   }
 
