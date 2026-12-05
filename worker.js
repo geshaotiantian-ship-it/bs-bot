@@ -2861,22 +2861,40 @@ async function handle(env, msg) {
     if (!ids.length) { await send(cid, '还没有访客记录'); return; }
 
     const bans = (await kvGet(env, 'CONF', 'conf', {})).bans || {};
-    const targets = ids.filter(id => !(bans[id] && (bans[id].until === 0 || bans[id].until > Date.now())));
+    const all = ids.filter(id => !(bans[id] && (bans[id].until === 0 || bans[id].until > Date.now())));
 
-    await send(cid, `📢 开始广播给 ${targets.length} 人…`);
+    // 用内容做键，记住这次广播已经发给了谁（续发用）
+    const key = 'bc_' + msg.slice(0, 40).replace(/[^\w\u4e00-\u9fa5]/g, '_');
+    const sentRec = await kvGet(env, 'CONF', key, {});
+    const targets = all.filter(id => !sentRec[id]);
+
+    if (!targets.length) {
+      await send(cid, `✅ 这条内容已经发完了（共 ${all.length} 人）\n要重新发，改一个字再发`);
+      return;
+    }
+
+    await send(cid, `📢 开始广播：待发 ${targets.length} 人 ｜ 已发 ${all.length - targets.length} 人`);
+
     let ok = 0, fail = 0;
-    const LIMIT = 40;                       // 免费版子请求上限 50，留余量
-    for (let i = 0; i < targets.length; i++) {
+    const LIMIT = 38;                       // 免费版子请求上限 50，留余量
+    for (const id of targets.slice(0, LIMIT)) {
       try {
-        await send(targets[i], msg);
+        await send(id, msg);
+        sentRec[id] = Date.now();
         ok++;
-      } catch (e) { fail++; }
-      if ((i + 1) % LIMIT === 0) {
-        await send(cid, `⏳ 已发 ${ok}/${targets.length}，剩余 ${targets.length - ok - fail} 人请再发一次 /说`);
-        return;
+      } catch (e) {
+        sentRec[id] = -1;                   // 标记失败，避免反复重试
+        fail++;
       }
     }
-    await send(cid, `✅ 广播完成：成功 ${ok} ｜ 失败 ${fail}`);
+    await kvPut(env, 'CONF', key, sentRec);
+
+    const left = all.length - Object.keys(sentRec).filter(k => sentRec[k] !== -1).length - fail;
+    if (left > 0) {
+      await send(cid, `⏳ 本轮成功 ${ok} ｜ 剩余 ${left} 人\n再发一次同样的 /说 就接着发`);
+    } else {
+      await send(cid, `✅ 广播完成：成功 ${ok} ｜ 失败 ${fail} ｜ 累计覆盖 ${Object.keys(sentRec).filter(k => sentRec[k] > 0).length}/${all.length} 人`);
+    }
     return;
   }
 
