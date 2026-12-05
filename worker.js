@@ -2451,7 +2451,7 @@ function formatText(pred, stats, tag) {
     ...(pred.votePct ? (() => {
       const arr = A4.map(k => [k, pred.votePct[k] || 0]).sort((a, b) => b[1] - a[1]);
       const top = arr[0][1];
-      const strong = (pred.voteTopVotes || 0) >= 20;   // 40 组里 ≥20 票
+      const strong = top >= 45;   // 集中度 ≥45%（4 万期验证 78.9%）
       let hint;
       if (strong) {
         hint = '★ 强推（历史命中 83.6%）';
@@ -2640,7 +2640,7 @@ async function handle(env, msg) {
       pending: { qh: predV.qh, kill: predV.kill, combo: predV.combo, codes: predV.codes }
     });
     await kvPut(env, 'USERS', 'all', users);
-    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按 40 组等权投票出结果。\n想换回单组：/top8 点数字。');
+    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按 500 组加权投票出结果。\n想换回单组：/top8 点数字。');
     return;
   }
 
