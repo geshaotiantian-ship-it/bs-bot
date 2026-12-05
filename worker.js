@@ -1501,14 +1501,9 @@ function isClosed() {
 }
 
 // ===================== 定时推送 =====================
-let pushLockTs = 0;
-
 async function pushAll(env) {
   if (isClosed()) return 'closed';
 
-  // 推送锁：同一 Worker 实例 45 秒内只跑一次（不耗 KV）
-  if (Date.now() - pushLockTs < 45000) return 'locked';
-  pushLockTs = Date.now();
 
   const rows = await fetchRows(200);      // 多拉一些，防止停盘后找不到待判定的期
   if (!rows.length) return 'nodata';
@@ -1538,6 +1533,10 @@ async function pushAll(env) {
     u.pending = null;
     judged++;
   }
+
+  // 推送锁：这一期已经推过（90 秒内）就不再推
+  const plock = await kvGet(env, 'CONF', 'pushlock', {});
+  if (plock.qh === latest.p && (Date.now() - (plock.ts || 0)) < 90000) return 'locked';
 
   // ② 再推送：只给开了自动推、没被封、没过期的人
   const targets = Object.keys(users).filter(k => {
@@ -1570,6 +1569,10 @@ async function pushAll(env) {
   // 只写 USERS（有变化时），CONF 不再写，省一半额度
   if (judged > 0 || sent > 0) {
     await kvPut(env, 'USERS', 'all', users);
+  }
+  // 推送过就记一把锁，防另一套定时器重复推
+  if (sent > 0) {
+    await kvPut(env, 'CONF', 'pushlock', { qh: latest.p, ts: Date.now() });
   }
   return 'judged ' + judged + ' / pushed ' + sent + (lastJudgedErr ? ' | ' + lastJudgedErr : '');
 }
