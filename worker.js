@@ -2348,16 +2348,12 @@ function voteKill(rows) {
          + Math.round(27 * (100 - h27) / 100)
          + Math.round(50 * (100 - h50) / 100);
   };
-  // 只让挂 ≤ 2 次的干净算法投票；一次都没有就退回全量
-  let pool = TOP100.filter(a => missOf(a) <= 3);
-  if (!pool.length) pool = TOP100;
-  voteKill.lastCount = pool.length;
+  // 回测最优：挂 ≤3 的组里取前 50 个，等权投票（80% 胜率）
+  let pool = TOP100.filter(a => missOf(a) <= 3).slice(0, 50);
+  if (!pool.length) pool = TOP100.slice(0, 50);
   for (const a of pool) {
-    const mis = missOf(a);
-    // 立方权重：挂 1 次 0.125、挂 2 次 0.037、挂 3 次 0.016（连中更长）
-    const w = 1 / Math.pow(1 + mis, 3);
     const ex = exclPair(a, last.p + 1, last);
-    tally[A4[ex]] += w;
+    tally[A4[ex]] += 1;
   }
   let best = null, bestW = -1;
   for (const k in tally) if (tally[k] > bestW) { bestW = tally[k]; best = k; }
