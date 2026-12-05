@@ -1109,7 +1109,7 @@ async function handle(env, msg) {
       pending: { qh: predV.qh, kill: predV.kill, combo: predV.combo, codes: predV.codes }
     });
     await kvPut(env, 'USERS', 'all', users);
-    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按 500 组加权投票出结果。\n想换回单组：/top8 点数字。');
+    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 30 期最优的 150 组」加权投票出结果。\n想换回单组：/top8 点数字。');
     return;
   }
 
