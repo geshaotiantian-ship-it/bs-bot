@@ -1251,25 +1251,10 @@ async function handle(env, msg) {
   if (cmd === '/vote' || cmd === '/qz') {
     if (!active) { await send(cid, `❌ 未激活或已过期\n购买卡密联系 ${CONTACT}`); return; }
     await send(cid, '⏳ 权重扫描中…');
-    const rowsV = await fetchRows(200);
-    if (rowsV.length < 50) { await send(cid, '取数失败'); return; }
-    const lastV = rowsV[rowsV.length - 1];
 
-    // 直接调用统一投票函数，避免两套权重
-    const voteRes = voteKill(rowsV);
-    const best = voteRes.kill;
-    const pctV = voteRes.pct;
-    const poolV = voteRes.poolSize;
-
-    // 用投票结果拼成和报数一样的格式
-    const { combo, codes } = codesFor(best, lastV);
-    const nums = [];
-    combo.forEach(c => nums.push(...codes[c]));
-    nums.sort((a, b) => a - b);
-    const predV = {
-      qh: lastV.p + 1, kill: best, combo, codes, nums,
-      last: lastV, pick: 0, votePct: pctV, votePool: poolV, voteTie: voteRes.tie, voteTopVotes: voteRes.topVotes
-    };
+    // 走 buildPred（含当期答案锁定），保证和自动推送一致
+    const predV = await buildPred(env, 0);
+    if (!predV) { await send(cid, '取数失败'); return; }
     await send(cid, formatText(predV, (me && me.stats) || {}, ' 权重扫描'));
     // 切换成投票模式：之后 /now /baoshu 都用它
     users[uid] = Object.assign({}, me || {}, {
