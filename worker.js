@@ -1462,14 +1462,13 @@ async function handle(env, msg) {
   }
 
   if (cmd === '/push') {
-    if (!isAdmin) { await send(cid, '❌ 无权限'); return; }
+    // 给自己发一条当前预测（不推给别人）
     if (isClosed()) { await send(cid, '⏸ 封盘中（19:00~19:33），开盘后自动恢复'); return; }
-    await send(cid, '⏳ 正在补推…');
     try {
-      const n = await pushAll(env);
-      await send(cid, '✅ 补推完成：' + n);
+      const r = await buildReport(env, uid);
+      await send(cid, r ? r.text : '取数失败');
     } catch (e) {
-      await send(cid, '❌ 补推失败：' + e.message);
+      await send(cid, '❌ 出错了：' + (e && e.message ? e.message : String(e)));
     }
     return;
   }
