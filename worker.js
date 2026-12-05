@@ -1018,13 +1018,14 @@ async function handle(env, msg) {
     if (!c) { await send(cid, '❌ 卡密不存在'); return; }
     if (c.used_by) { await send(cid, '❌ 卡密已被使用'); return; }
 
-    const days = c.days || 30;
+    // 新卡密用 ms（毫秒），旧卡密用 days（天）
+    const durMs = c.ms || ((c.days || 30) * 86400000);
     const old = me && me.expire;
-    // 续费从原到期时间叠加；新开从现在算（24 小时制，不是到零点）
+    // 续费从原到期时间叠加；新开从现在算（24 小时制）
     const baseMs = (old && new Date(old).getTime() > Date.now())
       ? new Date(old).getTime()
       : Date.now();
-    const exp = new Date(baseMs + days * 86400000).toISOString();
+    const exp = new Date(baseMs + durMs).toISOString();
 
     c.used_by = uid; c.used_at = today();
     cards[code] = c;
@@ -1032,7 +1033,10 @@ async function handle(env, msg) {
     await kvPut(env, 'CARDS', 'all', cards);
     await kvPut(env, 'USERS', 'all', users);
     const expBj = new Date(new Date(exp).getTime() + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
-    await send(cid, `✅ 激活成功\n有效期至：${expBj}（北京时间）\n还剩 ${Math.floor(daysLeft(exp))} 天 ${Math.floor((daysLeft(exp) % 1) * 24)} 小时\n开奖后会自动收到报数。`);
+    const leftMs = new Date(exp).getTime() - Date.now();
+    const lh = Math.floor(leftMs / 3600000);
+    const lm = Math.floor((leftMs % 3600000) / 60000);
+    await send(cid, `✅ 激活成功\n有效期至：${expBj}（北京时间）\n还剩 ${lh} 小时 ${lm} 分钟\n（${c.label || ((c.days||30)+' 天')}卡）\n开奖后会自动收到报数。`);
     return;
   }
 
@@ -1192,8 +1196,20 @@ async function handle(env, msg) {
   if (!isAdmin) return;
 
   if (cmd === '/gen') {
-    const days = parseInt(args[0] || '30', 10);
+    const spec = String(args[0] || '30').toLowerCase().trim();
     const num = Math.max(1, Math.min(50, parseInt(args[1] || '1', 10)));
+    // 支持：30（天）｜ h6（小时）｜ m30（分钟）
+    let ms, label;
+    if (spec.startsWith('h')) {
+      const h = Math.max(1, Math.min(720, parseInt(spec.slice(1), 10) || 1));
+      ms = h * 3600000; label = h + ' 小时';
+    } else if (spec.startsWith('m')) {
+      const mi = Math.max(1, Math.min(43200, parseInt(spec.slice(1), 10) || 1));
+      ms = mi * 60000; label = mi + ' 分钟';
+    } else {
+      const d = Math.max(1, Math.min(3650, parseInt(spec, 10) || 30));
+      ms = d * 86400000; label = d + ' 天';
+    }
     const cards = await kvGet(env, 'CARDS', 'all', {});
     const out = [];
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -1202,11 +1218,11 @@ async function handle(env, msg) {
       do {
         code = 'BQ' + Array.from({ length: 10 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
       } while (cards[code]);
-      cards[code] = { days, used_by: null, used_at: null, created: today() };
+      cards[code] = { ms, label, used_by: null, used_at: null, created: today() };
       out.push(code);
     }
     await kvPut(env, 'CARDS', 'all', cards);
-    await send(cid, `生成 ${num} 张 ${days} 天卡密：\n${out.join('\n')}`);
+    await send(cid, `生成 ${num} 张 ${label}卡密：\n${out.join('\n')}\n\n用法：/code 卡密`);
     return;
   }
 
