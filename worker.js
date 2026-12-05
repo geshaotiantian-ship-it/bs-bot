@@ -16,6 +16,9 @@
 // ===================== 配置 =====================
 const TOKEN = '__BOT_TOKEN__';   // 部署时由 secret 注入
 const ADMIN_ID = '8245872343';
+// 多个管理员（你自己所有号都放这里）
+const ADMIN_IDS = ['8245872343'];   // 只有大号是管理员；8124477316 是普通号（测试用）
+const isAdminId = (id) => ADMIN_IDS.indexOf(String(id)) >= 0;
 const CONTACT = '@beiqiuovo';
 const CHANNEL = '@beqiu';
 const BRAND = '悲秋伤春 · 亿组扫描';
@@ -968,7 +971,7 @@ async function handle(env, msg) {
   const parts = text.split(/\s+/);
   const cmd = parts[0].toLowerCase().split('@')[0];
   const args = parts.slice(1);
-  const isAdmin = uid === ADMIN_ID;
+  const isAdmin = isAdminId(uid);
 
   // 记录来访者（只在第一次出现时写）
   try {
@@ -1645,7 +1648,7 @@ export default {
             const n = Math.max(1, Math.min(8, parseInt(data.split(':')[1], 10)));   // 这里的 n 就是排名
             const users = await kvGet(env, 'USERS', 'all', {});
             const me = users[uid];
-            const isAdmin = uid === ADMIN_ID;
+            const isAdmin = isAdminId(uid);
             const active = isAdmin || (me && daysLeft(me.expire) >= 0);
             if (active) {
               const us = await kvGet(env, 'USERS', 'all', {});
