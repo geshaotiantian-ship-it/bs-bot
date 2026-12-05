@@ -2368,7 +2368,7 @@ function voteKill(rows) {
 }
 
 async function buildPred(env, rank) {
-  const rows = await fetchRows(1000);
+  const rows = await fetchRows(200);
   if (rows.length < 50) return null;
   const last = rows[rows.length - 1];
   const qh = last.p + 1;
@@ -2799,8 +2799,8 @@ async function handle(env, msg) {
   if (cmd === '/baoshu') {
     if (!active && !isAdmin) { await send(cid, `❌ 未激活或已过期\n购买卡密联系 ${CONTACT}`); return; }
     const pick = (me && me.rank !== undefined && me.rank !== null) ? me.rank : ((me && me.pick) || 1);
-    // 先把上一期结算掉，避免覆盖未判定的预测
-    const rowsB = await fetchRows(30);
+    // 先把上一期结算掉（多拉一些，防止停盘后找不到），避免覆盖未判定的预测
+    const rowsB = await fetchRows(200);
     const mine = Object.assign({}, me || {});
     if (mine.pending) settle(mine, rowsB);
 
