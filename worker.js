@@ -2350,12 +2350,15 @@ function voteKill(rows) {
          + Math.round(27 * (100 - h27) / 100)
          + Math.round(50 * (100 - h50) / 100);
   };
-  // 回测最优（439 期 83.1%）：挂 ≤3 的组里取前 40 个，等权投票
-  let pool = TOP100.filter(a => missOf(a) <= 3).slice(0, 40);
-  if (!pool.length) pool = TOP100.slice(0, 40);
+  // 4 万期验证最优：按挂数排序取前 300 组，立方权重（权重挂 1=0.125、挂 2=0.037…）
+  const byMiss = TOP100.slice().sort((x, y) => missOf(x) - missOf(y));
+  let pool = byMiss.slice(0, 300);
+  if (!pool.length) pool = TOP100.slice(0, 300);
   for (const a of pool) {
+    const mis = missOf(a);
+    const w = 1 / Math.pow(1 + mis, 3);
     const ex = exclPair(a, last.p + 1, last);
-    tally[A4[ex]] += 1;
+    tally[A4[ex]] += w;
   }
   // 按票数从高到低排序
   const ranked = A4.map(k => [k, tally[k]]).sort((a, b) => b[1] - a[1]);
