@@ -2350,13 +2350,12 @@ function voteKill(rows) {
          + Math.round(27 * (100 - h27) / 100)
          + Math.round(50 * (100 - h50) / 100);
   };
-  // 4 万期验证最优：按挂数排序取前 300 组，立方权重（权重挂 1=0.125、挂 2=0.037…）
+  // 4 万期双优验证：前 500 组 + 线性权重（胜率 78.3%、最大连中 35 期）
   const byMiss = TOP100.slice().sort((x, y) => missOf(x) - missOf(y));
-  let pool = byMiss.slice(0, 300);
-  if (!pool.length) pool = TOP100.slice(0, 300);
+  let pool = byMiss.slice(0, 500);
+  if (!pool.length) pool = TOP100.slice(0, 500);
   for (const a of pool) {
-    const mis = missOf(a);
-    const w = 1 / Math.pow(1 + mis, 3);
+    const w = 1 / (1 + missOf(a));
     const ex = exclPair(a, last.p + 1, last);
     tally[A4[ex]] += w;
   }
