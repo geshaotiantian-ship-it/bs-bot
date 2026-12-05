@@ -2451,13 +2451,13 @@ function formatText(pred, stats, tag) {
     ...(pred.votePct ? (() => {
       const arr = A4.map(k => [k, pred.votePct[k] || 0]).sort((a, b) => b[1] - a[1]);
       const top = arr[0][1];
-      const strong = top >= 45;   // 集中度 ≥45%（4 万期验证 78.9%）
+      const strong = top >= 40;   // 集中度 ≥40%
       let hint;
       if (strong) {
-        hint = '★ 强推（历史命中 83.6%）';
-      } else if (top >= 40) {
+        hint = '★ 强推（历史命中 78.9%）';
+      } else if (top >= 32) {
         hint = '🟢 把握较大，可正常跟';
-      } else if (top >= 30) {
+      } else if (top >= 27) {
         hint = '🟡 把握一般';
       } else {
         hint = '⚠️ 低把握，建议观望或轻仓';
