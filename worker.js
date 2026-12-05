@@ -1197,6 +1197,7 @@ async function handle(env, msg) {
   if (!isAdmin) return;
 
   if (cmd === '/gen') {
+    if (!isAdmin) { await send(cid, '❌ 无权限'); return; }
     const spec = String(args[0] || '30').toLowerCase().trim();
     const num = Math.max(1, Math.min(50, parseInt(args[1] || '1', 10)));
     // 支持：30（天）｜ h6（小时）｜ m30（分钟）
@@ -1228,6 +1229,7 @@ async function handle(env, msg) {
   }
 
   if (cmd === '/cards') {
+    if (!isAdmin) { await send(cid, '❌ 无权限'); return; }
     const cards = await kvGet(env, 'CARDS', 'all', {});
     const unused = Object.keys(cards).filter(k => !cards[k].used_by);
     const used = Object.keys(cards).filter(k => cards[k].used_by);
@@ -1236,6 +1238,7 @@ async function handle(env, msg) {
   }
 
   if (cmd === '/users') {
+    if (!isAdmin) { await send(cid, '❌ 无权限'); return; }
     const keys = Object.keys(users);
     if (!keys.length) { await send(cid, '还没有订阅用户'); return; }
     const lines = keys.map(k => `${k} 到期 ${users[k].expire}（${daysLeft(users[k].expire) >= 0 ? '剩' + daysLeft(users[k].expire) + '天' : '已过期'}）`);
@@ -1244,6 +1247,7 @@ async function handle(env, msg) {
   }
 
   if (cmd === '/visitors') {
+    if (!isAdmin) { await send(cid, '❌ 无权限'); return; }
     const vis = await kvGet(env, 'CONF', 'visitors', {});
     const keys = Object.keys(vis);
     if (!keys.length) { await send(cid, '还没有人来过'); return; }
@@ -1263,6 +1267,7 @@ async function handle(env, msg) {
   }
 
   if (cmd === '/shangci') {
+    if (!isAdmin) { await send(cid, '❌ 无权限'); return; }
     if (args.length < 2) {
       await send(cid, '用法：/shangci TG数字ID 天数\n例：/shangci 8245872343 30');
       return;
@@ -1285,6 +1290,7 @@ async function handle(env, msg) {
   }
 
   if (cmd === '/ban') {
+    if (!isAdmin) { await send(cid, '❌ 无权限'); return; }
     if (!args.length) { await send(cid, '用法：/ban TGID 天数（0=永久）'); return; }
     const target = args[0];
     const days = parseInt(args[1] || '0', 10) || 0;
@@ -1296,6 +1302,7 @@ async function handle(env, msg) {
   }
 
   if (cmd === '/unban') {
+    if (!isAdmin) { await send(cid, '❌ 无权限'); return; }
     const target = args[0];
     const bans = await kvGet(env, 'CONF', 'bans', {});
     if (bans[target]) { delete bans[target]; await kvPut(env, 'CONF', 'bans', bans); await send(cid, `✅ 已解封 ${target}`); }
@@ -1304,6 +1311,7 @@ async function handle(env, msg) {
   }
 
   if (cmd === '/banned') {
+    if (!isAdmin) { await send(cid, '❌ 无权限'); return; }
     const bans = await kvGet(env, 'CONF', 'bans', {});
     const keys = Object.keys(bans);
     if (!keys.length) { await send(cid, '封禁名单为空'); return; }
@@ -1517,21 +1525,26 @@ async function pushAll(env) {
 
   // ① 先判定：谁有未结算的预测，就结算谁（不管有没有开自动推）
   for (const k of Object.keys(users)) {
-    const u = users[k];
-    if (!u.pending) continue;
-    if (latest.p < u.pending.qh) continue;          // 还没开
-    const actual = rows.filter(r => r.p === u.pending.qh)[0];
-    if (!actual) {
-      // 数据里找不到（停盘太久），先记下来，超期就放弃，避免永久卡住
-      const missQh = u.pending.qh;
-      if (latest.p - missQh > 300) u.pending = null;
-      lastJudgedErr = 'no-data:' + missQh;
-      continue;
+    try {
+      const u = users[k];
+      if (!u.pending) continue;
+      const pqh = Number(u.pending.qh);
+      if (!pqh || latest.p < pqh) continue;          // 还没开
+      const actual = rows.filter(r => r.p === pqh)[0];
+      if (!actual) {
+        // 数据里找不到（停盘太久），超期就放弃，避免永久卡住
+        if (latest.p - pqh > 300) u.pending = null;
+        lastJudgedErr = 'no-data:' + pqh;
+        continue;
+      }
+      const kind = judge(u.pending, actual.s);
+      u.stats = updateStats(u.stats || {}, kind);
+      u.pending = null;
+      judged++;
+    } catch (e) {
+      // 单个用户出错不影响其他人
+      try { users[k].pending = null; } catch (_) {}
     }
-    const kind = judge(u.pending, actual.s);
-    u.stats = updateStats(u.stats || {}, kind);
-    u.pending = null;
-    judged++;
   }
 
   // 推送锁：这一期已经推过（90 秒内）就不再推
