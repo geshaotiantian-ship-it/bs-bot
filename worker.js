@@ -2354,8 +2354,8 @@ function voteKill(rows) {
   voteKill.lastCount = pool.length;
   for (const a of pool) {
     const mis = missOf(a);
-    // 线性权重：挂 1 次 1/2、挂 2 次 1/3、挂 3 次 1/4（回测最优 80%）
-    const w = 1 / (1 + mis);
+    // 立方权重：挂 1 次 0.125、挂 2 次 0.037、挂 3 次 0.016（连中更长）
+    const w = 1 / Math.pow(1 + mis, 3);
     const ex = exclPair(a, last.p + 1, last);
     tally[A4[ex]] += w;
   }
