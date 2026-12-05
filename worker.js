@@ -1462,9 +1462,15 @@ async function handle(env, msg) {
   }
 
   if (cmd === '/push') {
+    if (!isAdmin) { await send(cid, '❌ 无权限'); return; }
     if (isClosed()) { await send(cid, '⏸ 封盘中（19:00~19:33），开盘后自动恢复'); return; }
-    const r = await buildReport(env, uid);
-    await send(cid, r ? r.text : '取数失败');
+    await send(cid, '⏳ 正在补推…');
+    try {
+      const n = await pushAll(env);
+      await send(cid, '✅ 补推完成：' + n);
+    } catch (e) {
+      await send(cid, '❌ 补推失败：' + e.message);
+    }
     return;
   }
 }
