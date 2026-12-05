@@ -100,7 +100,8 @@ const ADMIN_HELP = `🔧 管理员命令
   /baoshu         开始自动报数
   /tingzhi        停止报数（战绩保留）
   /push           手动推一期
-  /说 内容         广播给所有访客`;
+  /说 内容         广播给所有访客
+  /话 内容         广播给所有会员（含过期）`;
 
 // ===================== 算法（与 悲秋伤春报数.py 同源）=====================
 const A4 = ['小双', '小单', '大双', '大单'];
@@ -2894,6 +2895,50 @@ async function handle(env, msg) {
       await send(cid, `⏳ 本轮成功 ${ok} ｜ 剩余 ${left} 人\n再发一次同样的 /说 就接着发`);
     } else {
       await send(cid, `✅ 广播完成：成功 ${ok} ｜ 失败 ${fail} ｜ 累计覆盖 ${Object.keys(sentRec).filter(k => sentRec[k] > 0).length}/${all.length} 人`);
+    }
+    return;
+  }
+
+  if (cmd === '/话' || cmd === '/hua') {
+    if (!isAdmin) return;
+    const msg = args.join(' ').trim();
+    if (!msg) {
+      await send(cid, '用法：/话 要发送的内容\n发给所有有过会员的人（含已过期）');
+      return;
+    }
+    const usersV = await kvGet(env, 'USERS', 'all', {});
+    const bansH = (await kvGet(env, 'CONF', 'conf', {})).bans || {};
+    const allH = Object.keys(usersV).filter(id => {
+      const u = usersV[id];
+      if (!u || !u.expire) return false;
+      if (bansH[id] && (bansH[id].until === 0 || bansH[id].until > Date.now())) return false;
+      return true;
+    });
+    const activeH = allH.filter(id => daysLeft(usersV[id].expire) >= 0).length;
+    if (!allH.length) { await send(cid, '还没有会员记录'); return; }
+
+    const keyH = 'bh_' + msg.slice(0, 40).replace(/[^\w\u4e00-\u9fa5]/g, '_');
+    const sentH = await kvGet(env, 'CONF', keyH, {});
+    const targetsH = allH.filter(id => !sentH[id]);
+
+    if (!targetsH.length) {
+      await send(cid, `✅ 这条内容已经发完了（共 ${allH.length} 人）\n要重新发，改一个字再发`);
+      return;
+    }
+
+    await send(cid, `📢 会员广播：待发 ${targetsH.length} 人（有效 ${activeH} ｜ 过期 ${allH.length - activeH}）`);
+    let okH = 0, failH = 0;
+    for (const id of targetsH.slice(0, 38)) {
+      try { await send(id, msg); sentH[id] = Date.now(); okH++; }
+      catch (e) { sentH[id] = -1; failH++; }
+    }
+    await kvPut(env, 'CONF', keyH, sentH);
+
+    const doneH = Object.keys(sentH).filter(k => sentH[k] > 0).length;
+    if (doneH < allH.length) {
+      await send(cid, `⏳ 本轮成功 ${okH} ｜ 已覆盖 ${doneH}/${allH.length} 人\n再发一次同样的 /话 接着发`);
+    } else {
+      await send(cid, `✅ 会员广播完成：成功 ${okH} ｜ 失败 ${failH} ｜ 覆盖 ${doneH}/${allH.length} 人`);
     }
     return;
   }
