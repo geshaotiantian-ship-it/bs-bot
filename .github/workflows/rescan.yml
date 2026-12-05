@@ -2,11 +2,10 @@ name: rescan-worker
 
 on:
   schedule:
-    # 每 10 分钟一次
-    - cron: '*/10 * * * *'
-  workflow_dispatch:      # 也可以手动点一下触发
+    # 每小时扫一次（原 10 分钟太频繁，参数不停跳变）
+    - cron: '7 * * * *'
+  workflow_dispatch:
 
-# 同一时间只跑一个，新的触发会取消旧的，避免堆积
 concurrency:
   group: rescan
   cancel-in-progress: true
