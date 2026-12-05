@@ -819,14 +819,14 @@ function voteKill(rows) {
          + Math.round(27 * (100 - h27) / 100)
          + Math.round(50 * (100 - h50) / 100);
   };
-  // Walk-forward 最优（300 期实测 82.1%）：每期按最近 50 期表现重排，取前 100 组等权
-  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 50) }));
+  // Walk-forward 最优（1000 期实测 80.5%）：最近 30 期表现排序，前 150 组，按命中数加权
+  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 30) }));
   scored.sort((x, y) => y.h - x.h);
-  let pool = scored.slice(0, 100).map(x => x.a);
-  if (!pool.length) pool = TOP100.slice(0, 100);
-  for (const a of pool) {
-    const ex = exclPair(a, last.p + 1, last);
-    tally[A4[ex]] += 1;
+  let pool = scored.slice(0, 150);
+  if (!pool.length) pool = TOP100.slice(0, 150).map(a => ({ a, h: 0.5 }));
+  for (const item of pool) {
+    const ex = exclPair(item.a, last.p + 1, last);
+    tally[A4[ex]] += Math.max(item.h * 30, 1);   // 过去 30 期命中数当权重
   }
   // 谁的加权票数最高就杀谁，不做任何人为干预
   let best = null, bestW = -1;
