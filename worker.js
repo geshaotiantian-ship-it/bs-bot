@@ -810,6 +810,7 @@ async function algoByRank(env, rank) {
 
 // 100 组加权投票 → 综合杀组
 function voteKill(rows) {
+  if (!rows || rows.length < 2) return { kill: '大单', pct: {'小双':25,'小单':25,'大双':25,'大单':25}, poolSize: 0, tie: false, topVotes: 0 };
   const last = rows[rows.length - 1];
   const tally = { '小双': 0, '小单': 0, '大双': 0, '大单': 0 };
   const missOf = a => {
