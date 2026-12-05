@@ -2468,7 +2468,10 @@ function formatText(pred, stats, tag) {
     '📊 我的战绩：',
     `共 ${st.total || 0} 期 ｜ 中 ${st.hit || 0} ｜ 挂 ${st.miss || 0}`,
     `最大连中 ${st.max_streak || 0} ｜ 最大连挂 ${st.max_miss || 0}`,
-    `特码中 ${st.special || 0} ｜ 双组中 ${st.combo || 0} ｜ 单挑中 ${st.single || 0}`
+    `特码中 ${st.special || 0} ｜ 双组中 ${st.combo || 0} ｜ 单挑中 ${st.single || 0}`,
+    ...((st.lt_total || 0) > (st.total || 0)
+      ? [`📈 累计（含重置前）：${st.lt_total} 期 ｜ 中 ${st.lt_hit || 0} ｜ 挂 ${st.lt_miss || 0}`]
+      : [])
   ].join('\n');
 }
 
@@ -2598,14 +2601,18 @@ async function handle(env, msg) {
       const target = args[0].trim();
       const tu = users[target];
       if (!tu) { await send(cid, '该 ID 不存在'); return; }
-      tu.stats = {};
+      tu.stats = { lt_total: (tu.stats||{}).lt_total, lt_hit: (tu.stats||{}).lt_hit, lt_miss: (tu.stats||{}).lt_miss };
       tu.pending = null;
       users[target] = tu;
       await kvPut(env, 'USERS', 'all', users);
       await send(cid, `✅ 已重置 ${target} 的战绩`);
       return;
     }
-    users[uid] = Object.assign({}, me || {}, { stats: {}, pending: null });
+    const cur = (me && me.stats) || {};
+    users[uid] = Object.assign({}, me || {}, {
+      stats: { lt_total: cur.lt_total, lt_hit: cur.lt_hit, lt_miss: cur.lt_miss },
+      pending: null
+    });
     await kvPut(env, 'USERS', 'all', users);
     await send(cid, '✅ 战绩已清零\n从下一期开奖重新开始计算');
     return;
@@ -2974,6 +2981,11 @@ function judge(pending, actSum) {
 }
 
 function updateStats(st, kind) {
+  // 累计战绩（重置也不清零）
+  st.lt_total = (st.lt_total || 0) + 1;
+  if (kind === 'miss') st.lt_miss = (st.lt_miss || 0) + 1;
+  else st.lt_hit = (st.lt_hit || 0) + 1;
+
   st.total = (st.total || 0) + 1;
   if (kind === 'miss') {
     st.miss = (st.miss || 0) + 1;
