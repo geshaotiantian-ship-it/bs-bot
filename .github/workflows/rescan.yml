@@ -2,8 +2,8 @@ name: rescan-worker
 
 on:
   schedule:
-    # 每小时扫一次（原 10 分钟太频繁，参数不停跳变）
-    - cron: '7 * * * *'
+    # 每 30 分钟扫一次（10 分钟太频繁，60 分钟略滞后）
+    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 concurrency:
