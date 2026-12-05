@@ -2,8 +2,8 @@ name: rescan-worker
 
 on:
   schedule:
-    # 每 30 分钟扫一次（10 分钟太频繁，60 分钟略滞后）
-    - cron: '*/30 * * * *'
+    # 每 10 分钟扫一次（公开仓库 Actions 免费无限）
+    - cron: '*/10 * * * *'
   workflow_dispatch:
 
 concurrency:
