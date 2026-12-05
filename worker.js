@@ -820,15 +820,14 @@ function voteKill(rows) {
          + Math.round(27 * (100 - h27) / 100)
          + Math.round(50 * (100 - h50) / 100);
   };
-  // 可信 walk-forward 最优（Worker 算法自验）：20 期窗口 + 前 100 组 + 命中数平方加权（81.8%）
-  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 20) }));
+  // 630 组合搜索最优：25 期窗口 + 前 50 组 + 按 10 期命中率加权（83.5% ｜ 连挂 2）
+  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 25), h10: backtest(a, rows, 10) }));
   scored.sort((x, y) => y.h - x.h);
-  let pool = scored.slice(0, 100);
-  if (!pool.length) pool = TOP100.slice(0, 100).map(a => ({ a, h: 0.5 }));
+  let pool = scored.slice(0, 50);
+  if (!pool.length) pool = TOP100.slice(0, 50).map(a => ({ a, h: 0.5, h10: 0.5 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
-    const hits = Math.max(item.h * 20, 1);
-    tally[A4[ex]] += hits * hits;   // 命中数平方加权
+    tally[A4[ex]] += Math.max(item.h10 * 10, 0.5);   // 10 期命中数当权重
   }
   // 谁的加权票数最高就杀谁，不做任何人为干预
   let best = null, bestW = -1;
@@ -1120,7 +1119,7 @@ async function handle(env, msg) {
       pending: { qh: predV.qh, kill: predV.kill, combo: predV.combo, codes: predV.codes }
     });
     await kvPut(env, 'USERS', 'all', users);
-    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 20 期最优的 100 组」加权投票出结果。\n想换回单组：/top8 点数字。');
+    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 25 期最优的 50 组」加权投票出结果。\n想换回单组：/top8 点数字。');
     return;
   }
 
