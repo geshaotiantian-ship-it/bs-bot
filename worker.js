@@ -994,6 +994,7 @@ async function buildPred(env, rank) {
   if (rows.length < 50) return null;
   const last = rows[rows.length - 1];
   const qh = last.p + 1;
+
   let kill, votePct = null, votePool = 0, voteTie = false, voteTopVotes = 0;
   if (rank === 0) {
     const v = voteKill(rows);        // 0 = 权重投票模式
