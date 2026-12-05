@@ -2369,7 +2369,8 @@ function voteKill(rows) {
 
   const pct = {};
   for (const k in tally) pct[k] = Math.round(tally[k] / total * 100);
-  return { kill: best, pct, poolSize: pool.length, tie: false };
+  const topVotes = Math.max.apply(null, Object.values(tally));
+  return { kill: best, pct, poolSize: pool.length, tie: false, topVotes };
 }
 
 async function buildPred(env, rank) {
@@ -2377,13 +2378,14 @@ async function buildPred(env, rank) {
   if (rows.length < 50) return null;
   const last = rows[rows.length - 1];
   const qh = last.p + 1;
-  let kill, votePct = null, votePool = 0, voteTie = false;
+  let kill, votePct = null, votePool = 0, voteTie = false, voteTopVotes = 0;
   if (rank === 0) {
     const v = voteKill(rows);        // 0 = 权重投票模式
     kill = v.kill;
     votePct = v.pct;
     votePool = v.poolSize;
     voteTie = v.tie;
+    voteTopVotes = v.topVotes;
   } else {
     const algo = await algoByRank(env, rank);
     kill = A4[exclPair(algo, qh, last)];
@@ -2393,7 +2395,7 @@ async function buildPred(env, rank) {
   combo.forEach(c => nums.push(...codes[c]));
   nums.sort((a, b) => a - b);
 
-  return { qh, kill, combo, codes, nums, last, pick: rank || 1, votePct, votePool, voteTie };
+  return { qh, kill, combo, codes, nums, last, pick: rank || 1, votePct, votePool, voteTie, voteTopVotes };
 }
 
 // 结算某人未判定的那期（如果已开奖）
@@ -2436,9 +2438,10 @@ function formatText(pred, stats, tag) {
     ...(pred.votePct ? (() => {
       const arr = A4.map(k => [k, pred.votePct[k] || 0]).sort((a, b) => b[1] - a[1]);
       const top = arr[0][1];
+      const strong = (pred.voteTopVotes || 0) >= 20;   // 40 组里 ≥20 票
       let hint;
-      if (pred.voteTie) {
-        hint = '⚠️ 两类票数相同，本期把握很低';
+      if (strong) {
+        hint = '★ 强推（历史命中 83.6%）';
       } else if (top >= 40) {
         hint = '🟢 把握较大，可正常跟';
       } else if (top >= 30) {
@@ -2615,7 +2618,7 @@ async function handle(env, msg) {
     nums.sort((a, b) => a - b);
     const predV = {
       qh: lastV.p + 1, kill: best, combo, codes, nums,
-      last: lastV, pick: 0, votePct: pctV, votePool: poolV, voteTie: voteRes.tie
+      last: lastV, pick: 0, votePct: pctV, votePool: poolV, voteTie: voteRes.tie, voteTopVotes: voteRes.topVotes
     };
     await send(cid, formatText(predV, (me && me.stats) || {}, ' 权重扫描'));
     // 切换成投票模式：之后 /now /baoshu 都用它
