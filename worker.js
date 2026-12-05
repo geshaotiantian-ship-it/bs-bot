@@ -2357,10 +2357,25 @@ function voteKill(rows) {
   }
   let best = null, bestW = -1;
   for (const k in tally) if (tally[k] > bestW) { bestW = tally[k]; best = k; }
+
+  // 平票时：按 50 期命中率加权再定一次（避免频繁"把握很低"）
+  const topN = Object.entries(tally).filter(([, v]) => v === bestW).map(([k]) => k);
+  if (topN.length > 1) {
+    const wTally = {};
+    topN.forEach(k => { wTally[k] = 0; });
+    for (const a of pool) {
+      const ex = exclPair(a, last.p + 1, last);
+      const k = A4[ex];
+      if (topN.indexOf(k) >= 0) wTally[k] += (a.acc || 90) / 100;
+    }
+    let wBest = topN[0], wBestV = -1;
+    for (const k of topN) if (wTally[k] > wBestV) { wBestV = wTally[k]; wBest = k; }
+    best = wBest;
+  }
+
   const total = Object.values(tally).reduce((a, b) => a + b, 0) || 1;
   const pct = {};
   for (const k in tally) pct[k] = Math.round(tally[k] / total * 100);
-  // 检查是否平票
   const sorted = Object.entries(tally).sort((a, b) => b[1] - a[1]);
   const tie = sorted.length > 1 && Math.abs(sorted[0][1] - sorted[1][1]) < total * 0.005;
   return { kill: best, pct, poolSize: pool.length, tie };
@@ -2618,7 +2633,7 @@ async function handle(env, msg) {
       pending: { qh: predV.qh, kill: predV.kill, combo: predV.combo, codes: predV.codes }
     });
     await kvPut(env, 'USERS', 'all', users);
-    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按 100 组投票出结果。\n想换回单组：/top8 点数字。');
+    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按 40 组等权投票出结果。\n想换回单组：/top8 点数字。');
     return;
   }
 
