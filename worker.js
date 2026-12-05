@@ -1005,6 +1005,10 @@ async function handle(env, msg) {
     return;
   }
   if (cmd === '/admin') { if (isAdmin) await send(cid, ADMIN_HELP); return; }
+  if (cmd === '/whoami') {
+    await send(cid, `你的 ID：${uid}\n管理员：${isAdmin ? '是 ✅' : '否 ❌'}\n管理员 ID 应为：${ADMIN_ID}`);
+    return;
+  }
 
   // 订阅检查
   const users = await kvGet(env, 'USERS', 'all', {});
