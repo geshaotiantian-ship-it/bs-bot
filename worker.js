@@ -1533,6 +1533,7 @@ async function pushAll(env) {
   // ① 先判定：谁有未结算的预测，就结算谁（不管有没有开自动推）
   for (const k of Object.keys(users)) {
     try {
+      if (k.startsWith('_')) continue;      // _lock 等内部字段跳过
       const u = users[k];
       if (!u.pending) continue;
       const pqh = Number(u.pending.qh);
@@ -1554,12 +1555,13 @@ async function pushAll(env) {
     }
   }
 
-  // 推送锁：这一期已经推过（90 秒内）就不再推
-  const plock = await kvGet(env, 'CONF', 'pushlock', {});
+  // 推送锁：存在 USERS 的 _lock 字段里，不再单独写 CONF（省 205 次写/天）
+  const plock = users._lock || {};
   if (plock.qh === latest.p && (Date.now() - (plock.ts || 0)) < 90000) return 'locked';
 
   // ② 再推送：只给开了自动推、没被封、没过期的人
   const targets = Object.keys(users).filter(k => {
+    if (k.startsWith('_')) return false;    // 内部字段跳过
     const u = users[k];
     if (u.reporting === false) return false;
     if (bans[k] && (bans[k].until === 0 || bans[k].until > Date.now())) return false;
@@ -1586,13 +1588,13 @@ async function pushAll(env) {
     } catch (e) { }
   }
 
-  // 只写 USERS（有变化时），CONF 不再写，省一半额度
+  // 只在真有变化时写 USERS（judged 或 sent 都要 > 0）
   if (judged > 0 || sent > 0) {
     await kvPut(env, 'USERS', 'all', users);
   }
-  // 推送过就记一把锁，防另一套定时器重复推
+  // 锁跟着 USERS 一起写（不额外消耗写操作）
   if (sent > 0) {
-    await kvPut(env, 'CONF', 'pushlock', { qh: latest.p, ts: Date.now() });
+    users._lock = { qh: latest.p, ts: Date.now() };
   }
   return 'judged ' + judged + ' / pushed ' + sent + (lastJudgedErr ? ' | ' + lastJudgedErr : '');
 }
