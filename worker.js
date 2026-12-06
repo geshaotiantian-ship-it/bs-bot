@@ -1377,6 +1377,19 @@ export default {
 
     if (url.pathname === '/debug') {
       const out = { topN: TOP100.length };
+      // 参数健康度自检
+      try {
+        const rs = await fetchRows(200);
+        if (rs.length >= 100) {
+          let sum = 0, n = 0;
+          for (let i = 0; i < Math.min(50, TOP100.length); i++) {
+            sum += backtest(TOP100[i], rs, 50);
+            n++;
+          }
+          out.poolHealth = Math.round(sum / n * 100);
+          out.healthNote = out.poolHealth >= 78 ? '健康' : (out.poolHealth >= 72 ? '偏老' : '老化严重');
+        }
+      } catch (e) {}
       try {
         const rows = await fetchRows(10);
         out.rows = rows.length;
