@@ -579,9 +579,14 @@ async function buildPred(env, rank) {
   combo.forEach(c => nums.push(...codes[c]));
   nums.sort((a, b) => a - b);
 
-  // 首次算出答案 → 记下来，这期后面再问都用这个
+  // 首次算出答案 → 记下来（已有同答案就不重复写，省 KV 写入）
   try {
-    await kvPut(env, 'STATS', ck, { kill, votePct, votePool, voteTopVotes, at: Date.now() });
+    const prev = await kvGet(env, 'STATS', ck, null);
+    if (!prev || prev.kill !== kill) {
+      await kvPut(env, 'STATS', ck, { kill, votePct, votePool, voteTopVotes, at: Date.now() });
+    } else {
+      kill = prev.kill;   // 沿用已锁定的答案
+    }
   } catch (e) {}
 
   return { qh, kill, combo, codes, nums, last, pick: rank || 1, votePct, votePool, voteTie, voteTopVotes };
@@ -1449,7 +1454,8 @@ function isClosed() {
 }
 
 // ===================== 定时推送 =====================
-let memLockQh = 0;        // 内存锁：同一 Worker 实例内防重
+let memLockQh = 0;
+let pendingSaveUsers = null;        // 待落盘的 USERS（省 KV 写入）
 let memLockTs = 0;
 
 async function pushAll(env) {
@@ -1478,17 +1484,29 @@ async function pushAll(env) {
   memLockTs = Date.now();
   const myTicket = Date.now() + '_' + Math.random().toString(36).slice(2, 8);
   users._lock = { qh: latest.p, ts: Date.now(), ticket: myTicket };
+  // 合并上次攒下的用户数据
+  if (pendingSaveUsers) {
+    for (const k of Object.keys(pendingSaveUsers)) {
+      if (k.startsWith('_')) continue;
+      if (users[k]) {
+        users[k].lastPush = pendingSaveUsers[k].lastPush;
+        if (pendingSaveUsers[k].stats) users[k].stats = pendingSaveUsers[k].stats;
+      }
+    }
+    pendingSaveUsers = null;
+  }
   try { await kvPut(env, 'USERS', 'all', users); } catch (e) {}
 
   // ④ ★ 关键：等 400ms 后重读，如果票据不是自己的 → 被别人覆盖了，退出
   try {
-    await new Promise(r => setTimeout(r, 2500));   // 等 KV 全球同步再验证
+    await new Promise(r => setTimeout(r, 800));    // 等 KV 同步（缩短以省时）
     const verify = await kvGet(env, 'USERS', 'all', {});
     const vlock = (verify && verify._lock) || {};
     if (vlock.ticket !== myTicket) return 'race-lost';
   } catch (e) {}
 
   // ① 先判定：谁有未结算的预测，就结算谁（不管有没有开自动推）
+  let needSaveAfterSettle = false;
   for (const k of Object.keys(users)) {
     try {
       if (k.startsWith('_')) continue;      // _lock 等内部字段跳过
@@ -1544,11 +1562,12 @@ async function pushAll(env) {
     } catch (e) { }
   }
 
-  // 只在真有变化时写 USERS（judged 或 sent 都要 > 0）
-  if (judged > 0 || sent > 0) {
+  // ★ 省 KV 写入：结算必须立即落盘；纯推送攒到下次占锁一起写
+  if (judged > 0) {
     await kvPut(env, 'USERS', 'all', users);
+  } else if (sent > 0) {
+    pendingSaveUsers = users;   // 暂存，下期占锁时合并写入
   }
-  // 锁已在开头写过，这里只更新用户数据
   return 'judged ' + judged + ' / pushed ' + sent + (lastJudgedErr ? ' | ' + lastJudgedErr : '');
 }
 
