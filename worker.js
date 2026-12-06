@@ -986,10 +986,76 @@ async function handle(env, msg) {
 
   if (cmd === '/users') {
     if (!isAdmin) { await send(cid, '❌ 无权限'); return; }
-    const keys = Object.keys(users);
+    // 过滤内部字段（_lock 等）
+    const keys = Object.keys(users).filter(k => !k.startsWith('_'));
     if (!keys.length) { await send(cid, '还没有订阅用户'); return; }
-    const lines = keys.map(k => `${k} 到期 ${users[k].expire}（${daysLeft(users[k].expire) >= 0 ? '剩' + daysLeft(users[k].expire) + '天' : '已过期'}）`);
-    await send(cid, `订阅 ${keys.length} 人：\n${lines.slice(0, 50).join('\n')}`);
+
+    // 格式化日期为北京时间 YYYY-MM-DD
+    const fmtDate = (exp) => {
+      if (!exp) return '无记录';
+      try {
+        const t = new Date(exp).getTime();
+        if (isNaN(t)) return '无记录';
+        const bj = new Date(t + 8 * 3600000);
+        return bj.toISOString().slice(0, 10);
+      } catch (e) { return '无记录'; }
+    };
+    // 剩余天数（取整，负数=已过期）
+    const leftDays = (exp) => {
+      if (!exp) return -1;
+      try {
+        const t = new Date(exp).getTime();
+        if (isNaN(t)) return -1;
+        return Math.ceil((t - Date.now()) / 86400000);
+      } catch (e) { return -1; }
+    };
+
+    const active = [], today = [], expired = [];
+    for (const k of keys) {
+      const d = leftDays(users[k].expire);
+      const item = { k, d, date: fmtDate(users[k].expire) };
+      if (d > 1) active.push(item);
+      else if (d >= 0) today.push(item);
+      else expired.push(item);
+    }
+    active.sort((a, b) => b.d - a.d);
+    today.sort((a, b) => b.d - a.d);
+    expired.sort((a, b) => a.date.localeCompare(b.date));
+
+    const parts = [];
+    parts.push('👥 用户管理');
+    parts.push('');
+
+    if (active.length) {
+      parts.push('✅ 有效 ' + active.length + ' 人');
+      for (const it of active) {
+        parts.push('  ' + it.k + '   剩 ' + it.d + ' 天   ' + it.date);
+      }
+      parts.push('');
+    }
+
+    if (today.length) {
+      parts.push('⏰ 今天到期 ' + today.length + ' 人');
+      for (const it of today) {
+        parts.push('  ' + it.k + '   剩 ' + (it.d === 0 ? '不足1' : it.d) + ' 天   ' + it.date);
+      }
+      parts.push('');
+    }
+
+    if (expired.length) {
+      parts.push('⚪ 已过期 ' + expired.length + ' 人');
+      const show = expired.slice(0, 20);
+      for (const it of show) {
+        parts.push('  ' + it.k + '   ' + it.date);
+      }
+      if (expired.length > 20) parts.push('  …还有 ' + (expired.length - 20) + ' 人');
+      parts.push('');
+    }
+
+    parts.push('━━━━━━━━━━━━');
+    parts.push('共 ' + keys.length + ' 人 ｜ 有效 ' + active.length + ' ｜ 今天到期 ' + today.length + ' ｜ 已过期 ' + expired.length);
+
+    await send(cid, parts.join('\n'));
     return;
   }
 
