@@ -1659,6 +1659,64 @@ export default {
       return new Response(JSON.stringify(out, null, 1), { headers: { 'Content-Type': 'application/json' } });
     }
 
+    // ===== 抖音号查询 API（公网可用，带 CORS）=====
+    if (url.pathname === '/dy') {
+      const cors = {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+      };
+      if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
+
+      const q = (url.searchParams.get('q') || '').trim();
+      if (!q) {
+        return new Response(JSON.stringify({ ok: false, error: '缺少 q 参数' }), {
+          headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors }
+        });
+      }
+
+      try {
+        const api = 'https://www.iesdouyin.com/web/api/v2/user/info/?unique_id=' + encodeURIComponent(q);
+        const r = await fetch(api, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+            'Referer': 'https://www.iesdouyin.com/',
+          }
+        });
+        const d = await r.json();
+        const u = d.user_info || {};
+
+        if (d.status_code !== 0 || !u.nickname) {
+          return new Response(JSON.stringify({ ok: false, error: '抖音号不存在', q }), {
+            headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors }
+          });
+        }
+
+        const avatar = ((u.avatar_larger || u.avatar_medium || u.avatar_thumb || {}).url_list || [])[0] || '';
+        const out = {
+          ok: true,
+          q,
+          nickname: u.nickname,
+          unique_id: u.unique_id || u.short_id || q,
+          sec_uid: u.sec_uid || '',
+          follower: u.follower_count || 0,
+          following: u.following_count || 0,
+          aweme: u.aweme_count || 0,
+          like: u.total_favorited || 0,
+          signature: u.signature || '',
+          avatar,
+          home: u.sec_uid ? ('https://www.douyin.com/user/' + u.sec_uid) : '',
+        };
+        return new Response(JSON.stringify(out), {
+          headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors }
+        });
+      } catch (e) {
+        return new Response(JSON.stringify({ ok: false, error: '查询失败：' + String(e).slice(0, 60), q }), {
+          headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors }
+        });
+      }
+    }
+
     if (url.pathname === '/push') {
       // ★ 简单鉴权：防止外人刷接口消耗 KV 配额
       // 无 k 参数 = 定时器调用（允许）；有 k 但不对 = 拒绝
