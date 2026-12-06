@@ -16,7 +16,16 @@ const KV = {
 };
 
 const top = JSON.parse(fs.readFileSync(path.join(__dirname, 'top8_full.json'), 'utf8'));
-console.log('扫描结果前 3：', top.slice(0, 3).map(a => a.acc + '%').join(', '));
+console.log('扫描结果：' + top.length + ' 组，前3 ' + top.slice(0, 3).map(a => a.acc + '%').join(', '));
+
+// ★ 质量门控：参数太少就不部署（说明这次扫描质量差）
+const MIN_POOL = 300;
+if (top.length < MIN_POOL) {
+  console.log('⛔ 新参数只有 ' + top.length + ' 组（< ' + MIN_POOL + '），质量不足，跳过部署');
+  console.log('   保留线上现有参数不动');
+  process.exit(0);
+}
+console.log('✓ 参数数量达标（' + top.length + ' ≥ ' + MIN_POOL + '），继续部署');
 
 const lines = top.map(a =>
   `  { p0: ${a.p0}, p1: ${a.p1}, m: ${a.m}, mod: ${a.mod}, lo: ${a.lo.toFixed(3)}, hi: ${a.hi.toFixed(3)}, acc: ${a.acc.toFixed(1)}, h10: ${a.h10 !== undefined ? a.h10 : a.acc}, h27: ${a.h27 !== undefined ? a.h27 : a.acc} }`);
