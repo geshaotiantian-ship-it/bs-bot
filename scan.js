@@ -193,7 +193,11 @@ function rate(algo, rows, len){
 }
 
 (async()=>{
-  const rows = await fetchRows(200);
+  const allRows = await fetchRows(260);
+  // ★ 真正分离：训练用前面 200 期，验证用最后 60 期（训练时完全没接触）
+  const OOS_LEN = 60;
+  const rows = allRows.slice(0, allRows.length - OOS_LEN);   // 训练集
+  const oosRows = allRows.slice(allRows.length - OOS_LEN);   // 验证集（独立！）
   console.log('数据', rows.length, '期 最新', rows[rows.length-1].p);
 
   const t0=Date.now();
@@ -237,13 +241,33 @@ function rate(algo, rows, len){
                 h27:+(a27*100).toFixed(0), raw:a50});
   }
   final.sort((x,y)=>y.raw-x.raw);
-  const missTot = x => Math.round(10*(100-(x.h10===undefined?x.acc:x.h10))/100)
-                        + Math.round(27*(100-(x.h27===undefined?x.acc:x.h27))/100)
-                        + Math.round(50*(100-x.acc)/100);
-  const kept = final.filter(x => missTot(x) <= 4);
-  console.log('挂<=4 的组:', kept.length, '（候选', final.length, '）');
+
+  // ★ 样本外验证：用最近 40 期（训练时完全没用到）再测一遍
+  //   防止"训练集 98%、真实 75%"的过拟合
+  console.log('阶段2.5 真正的样本外验证（独立 ' + OOS_LEN + ' 期）…');
+  // oosRows 前面拼上一期，保证第一条也能算（rate 需要 prev）
+  const oosFull = rows.slice(-1).concat(oosRows);
+  for(const f of final){
+    f.oos = rate({p0:f.p0,p1:f.p1,m:f.m,mod:f.mod,lo:f.lo,hi:f.hi}, oosFull, OOS_LEN);
+    f.oosMiss = Math.round(OOS_LEN * (1 - f.oos));
+  }
+  // 只保留：训练挂≤4 且 样本外挂≤8（40期里最多挂8次 = 80%）
+  const withOOS = final.filter(x => {
+    const missTot = Math.round(10*(100-x.h10)/100) + Math.round(27*(100-x.h27)/100) + Math.round(50*(100-x.acc)/100);
+    return missTot <= 4 && x.oosMiss <= 12;   // 60 期里最多挂 12 次（80%）
+  });
+  console.log('  通过样本外验证:', withOOS.length, '/', final.length);
+
+  // 按「训练+样本外」综合分排序（样本外权重更高）
+  for(const x of withOOS){
+    x.score = x.raw * 0.4 + x.oos * 0.6;
+  }
+  withOOS.sort((a,b) => b.score - a.score);
+
+  const kept = withOOS;
+  console.log('最终保留:', kept.length, '组（训练挂≤4 + 样本外≥80%）');
   const out = kept.slice(0,2000).map(x=>({p0:x.p0,p1:x.p1,m:x.m,mod:x.mod,lo:x.lo,hi:x.hi,
-    acc:x.acc, h10:x.h10, h27:x.h27}));
+    acc:x.acc, h10:x.h10, h27:x.h27, oos:+(x.oos*100).toFixed(0)}));
   console.log('阶段3', ((Date.now()-t2)/1000).toFixed(1)+'s');
   console.log(JSON.stringify(out));
   fs.writeFileSync(__dirname+'/top8_full.json', JSON.stringify(out));
