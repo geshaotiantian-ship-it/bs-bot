@@ -482,15 +482,15 @@ function voteKill(rows) {
          + Math.round(50 * (100 - h50) / 100);
   };
   // 最新搜索最优：80 期窗口 + 前 30 组 + 线性权重（81.3% ｜ 连中 65 ｜ 连挂 3）
-  // 156240 组合 + 细搜：220 期窗口 + 前 8 组 + 五次方加权（全期 90.5% ｜ 近100期 94% ｜ 连挂 2）
-  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 220), miss: missOf(a) }));
+  // 1155 组合综合最优：230 期窗口 + 前 4 组 + 命中×准确率加权（全期 88.1% ｜ 近45期 82% ｜ 连挂 2）
+  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 230), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
 
   // ★ 自适应池子大小：检查前 5 组最近 8 期是否失效
-  let poolSize = 8;
+  let poolSize = 4;
   let fallback = '';
   try {
-    const top5 = scored.slice(0, 8);
+    const top5 = scored.slice(0, 4);
     let dead = 0;
     for (const it of top5) {
       const recent = backtest(it.a, rows, 8);   // 最近 8 期命中率
@@ -505,12 +505,13 @@ function voteKill(rows) {
     }
   } catch (e) {}
 
-  let pool = scored.slice(0, Math.max(poolSize, 8));
+  let pool = scored.slice(0, Math.max(poolSize, 4));
   if (!pool.length) pool = TOP100.slice(0, poolSize).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
-    const hits = Math.max(item.h * 220, 1);         // 220 期命中数
-    tally[A4[ex]] += hits * hits * hits * hits * hits;  // 五次方加权
+    const hits = Math.max(item.h * 230, 1);         // 230 期命中数
+    const acc = (item.a.acc || 90) / 100;
+    tally[A4[ex]] += hits * acc;                    // 命中 × 准确率
   }
   if (fallback) voteKill._fallback = fallback;      // 记录降级状态
   else voteKill._fallback = '';
@@ -825,7 +826,7 @@ async function handle(env, msg) {
       pending: keepPending || { qh: predV.qh, kill: predV.kill, combo: predV.combo, codes: predV.codes }
     });
     await kvPut(env, 'USERS', 'all', users);
-    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 220 期最优的 8 组」投票出结果。\n想换回单组：/top8 点数字。');
+    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 230 期最优的 4 组」投票出结果。\n想换回单组：/top8 点数字。');
     return;
   }
 
