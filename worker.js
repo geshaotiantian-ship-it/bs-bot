@@ -1773,7 +1773,7 @@ export default {
     }
 
     if (url.pathname === '/debug') {
-      const out = {};
+      const out = { topN: TOP100.length };
       try {
         const rows = await fetchRows(10);
         out.rows = rows.length;
