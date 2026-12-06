@@ -1231,8 +1231,11 @@ async function handle(env, msg) {
     const st0 = (me && me.stats) || {};
     await send(cid, formatText(pred0, st0));
     // 记下这期预测，开奖后自动判定、计入战绩
+    // ★ 不覆盖未结算的 pending
+    const curP0 = (me && me.pending) || null;
+    const keepP0 = (curP0 && Number(curP0.qh) > 0) ? curP0 : null;
     users[uid] = Object.assign({}, me || {}, {
-      pending: { qh: pred0.qh, kill: pred0.kill, combo: pred0.combo, codes: pred0.codes }
+      pending: keepP0 || { qh: pred0.qh, kill: pred0.kill, combo: pred0.combo, codes: pred0.codes }
     });
     await kvPut(env, 'USERS', 'all', users);
     return;
@@ -1267,9 +1270,12 @@ async function handle(env, msg) {
     if (!predV) { await send(cid, '取数失败'); return; }
     await send(cid, formatText(predV, (me && me.stats) || {}, ' 权重扫描'));
     // 切换成投票模式：之后 /now /baoshu 都用它
+    // ★ 不覆盖未结算的 pending（否则上一期永远不结算）
+    const curPend = (me && me.pending) || null;
+    const keepPending = (curPend && Number(curPend.qh) > 0) ? curPend : null;
     users[uid] = Object.assign({}, me || {}, {
       rank: 0,
-      pending: { qh: predV.qh, kill: predV.kill, combo: predV.combo, codes: predV.codes }
+      pending: keepPending || { qh: predV.qh, kill: predV.kill, combo: predV.combo, codes: predV.codes }
     });
     await kvPut(env, 'USERS', 'all', users);
     await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 250 期最优的 30 组」投票出结果。\n想换回单组：/top8 点数字。');
