@@ -482,15 +482,15 @@ function voteKill(rows) {
          + Math.round(50 * (100 - h50) / 100);
   };
   // 最新搜索最优：80 期窗口 + 前 30 组 + 线性权重（81.3% ｜ 连中 65 ｜ 连挂 3）
-  // 11400 组合最优：250 期窗口 + 前 5 组 + mix1 加权（全期 92.6% ｜ 近10期 100% ｜ 连中73 ｜ 连挂 1）
-  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 250), miss: missOf(a) }));
+  // 行情自适应最优：30 期窗口 + 前 8 组 + 五次方加权（全期 77.8% ｜ 近25期 84% ｜ 近16期 81% ｜ 连挂 3）
+  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 30), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
 
   // ★ 自适应池子大小：检查前 5 组最近 8 期是否失效
-  let poolSize = 5;
+  let poolSize = 8;
   let fallback = '';
   try {
-    const top5 = scored.slice(0, 5);
+    const top5 = scored.slice(0, 8);
     let dead = 0;
     for (const it of top5) {
       const recent = backtest(it.a, rows, 8);   // 最近 8 期命中率
@@ -505,14 +505,12 @@ function voteKill(rows) {
     }
   } catch (e) {}
 
-  let pool = scored.slice(0, Math.max(poolSize, 5));
+  let pool = scored.slice(0, Math.max(poolSize, 8));
   if (!pool.length) pool = TOP100.slice(0, poolSize).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
-    const hits = Math.max(item.h * 250, 1);         // 250 期命中数
-    const acc = (item.a.acc || 90) / 100;
-    const quality = 1 / (1 + item.miss);            // 参数质量（miss 越少越好）
-    tally[A4[ex]] += hits * quality * acc;          // mix1: 命中 × 质量 × 准确率
+    const hits = Math.max(item.h * 30, 1);          // 30 期命中数
+    tally[A4[ex]] += hits * hits * hits * hits * hits;  // 五次方加权
   }
   if (fallback) voteKill._fallback = fallback;      // 记录降级状态
   else voteKill._fallback = '';
@@ -827,7 +825,7 @@ async function handle(env, msg) {
       pending: keepPending || { qh: predV.qh, kill: predV.kill, combo: predV.combo, codes: predV.codes }
     });
     await kvPut(env, 'USERS', 'all', users);
-    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 250 期最优的 5 组」投票出结果。\n想换回单组：/top8 点数字。');
+    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 30 期最优的 8 组」投票出结果。\n想换回单组：/top8 点数字。');
     return;
   }
 
@@ -1676,11 +1674,22 @@ export default {
       }
 
       try {
-        const api = 'https://www.iesdouyin.com/web/api/v2/user/info/?unique_id=' + encodeURIComponent(q);
+        const target = 'https://www.iesdouyin.com/web/api/v2/user/info/?unique_id=' + encodeURIComponent(q);
+        const api = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(target);
         const r = await fetch(api, {
           headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
-            'Referer': 'https://www.iesdouyin.com/',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+            'Accept': 'application/json, text/plain, */*',
+            'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+            'Accept-Encoding': 'gzip, deflate, br',
+            'Referer': 'https://www.iesdouyin.com/share/user/',
+            'Origin': 'https://www.iesdouyin.com',
+            'sec-ch-ua': '"Chromium";v="131", "Not_A Brand";v="24"',
+            'sec-ch-ua-mobile': '?0',
+            'sec-ch-ua-platform': '"Windows"',
+            'Sec-Fetch-Dest': 'empty',
+            'Sec-Fetch-Mode': 'cors',
+            'Sec-Fetch-Site': 'same-origin',
           }
         });
         const d = await r.json();
