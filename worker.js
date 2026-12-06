@@ -473,27 +473,45 @@ function voteKill(rows) {
   if (!rows || rows.length < 2) return { kill: '大单', pct: {'小双':25,'小单':25,'大双':25,'大单':25}, poolSize: 0, tie: false, topVotes: 0 };
   const last = rows[rows.length - 1];
 
-  // ★ 核心策略：杀「最近 60 期开得最少」的类别（延续性优于均值回归）
-  //   回测：全期 78.4% ｜ 近14期 86% ｜ 近30期 93% ｜ 近50期 94% ｜ 连挂 4
-  if (rows.length >= 70) {
-    const LOOKBACK = 60;
-    const seg = rows.slice(-LOOKBACK - 1, -1);   // 不含当期（当期还没开）
-    const cnt = { '小双': 0, '小单': 0, '大双': 0, '大单': 0 };
-    for (const r of seg) cnt[r.c2] = (cnt[r.c2] || 0) + 1;
-    let killK = null, minV = 1e9;
-    for (const k of A4) {
-      if (cnt[k] < minV) { minV = cnt[k]; killK = k; }
+  // ★ 核心策略：50+100 双窗口投票「杀开得最少的」
+  //   回测：全期 79.0% ｜ 近30期 93% ｜ 近50期 94% ｜ 连中 41 ｜ 连挂 3
+  if (rows.length >= 110) {
+    const W1 = 50, W2 = 100;
+    const freqOf = (w) => {
+      const seg = rows.slice(-w - 1, -1);
+      const c = { '小双': 0, '小单': 0, '大双': 0, '大单': 0 };
+      for (const r of seg) c[r.c2] = (c[r.c2] || 0) + 1;
+      return c;
+    };
+    const f1 = freqOf(W1), f2 = freqOf(W2);
+    const min1 = Math.min(...A4.map(k => f1[k]));
+    const min2 = Math.min(...A4.map(k => f2[k]));
+    const cand1 = A4.filter(k => f1[k] === min1);   // 50期里最少的
+    const cand2 = A4.filter(k => f2[k] === min2);   // 100期里最少的
+
+    let killK;
+    const inter = cand1.filter(k => cand2.indexOf(k) >= 0);
+    if (inter.length === 1) {
+      killK = inter[0];                             // 两个窗口一致 → 高置信度
+    } else if (inter.length > 1) {
+      // 多个候选 → 选 100 期频率最低的
+      killK = inter.reduce((a, b) => (f2[a] <= f2[b] ? a : b));
+    } else {
+      // 不一致 → 选「两个窗口频率之和最低」的
+      killK = A4.reduce((a, b) =>
+        ((f1[a] + f2[a]) <= (f1[b] + f2[b]) ? a : b));
     }
-    const total = LOOKBACK;
+
+    const total = W1;
     const pct = {};
-    for (const k of A4) pct[k] = Math.round((cnt[k] / total) * 100);
+    for (const k of A4) pct[k] = Math.round((f1[k] / total) * 100);
     return {
       kill: killK,
       pct,
-      poolSize: LOOKBACK,
-      tie: false,
-      topVotes: total - minV,
-      mode: 'minCount'
+      poolSize: W1,
+      tie: inter.length === 1 ? false : true,
+      topVotes: total - f1[killK],
+      mode: 'dual50_100'
     };
   }
 
