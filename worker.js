@@ -342,6 +342,10 @@ async function tg(method, params) {
 const send = (chat_id, text, markup) =>
   tg('sendMessage', markup ? { chat_id, text, reply_markup: markup } : { chat_id, text, disable_web_page_preview: true });
 
+// 发 HTML 消息（支持 tg:// 可点击链接）
+const sendHTML = (chat_id, html) =>
+  tg('sendMessage', { chat_id, text: html, parse_mode: 'HTML', disable_web_page_preview: true });
+
 // ===================== 工具 =====================
 async function loadKV(env, key, def) {
   try {
@@ -1079,14 +1083,15 @@ async function handle(env, msg) {
     today.sort((a, b) => b.d - a.d);
     expired.sort((a, b) => a.date.localeCompare(b.date));
 
+    const uid = (k) => `<a href="tg://user?id=${k}">${k}</a>`;
     const parts = [];
-    parts.push('👥 用户管理');
+    parts.push('<b>👥 用户管理</b>');
     parts.push('');
 
     if (active.length) {
       parts.push('✅ 有效 ' + active.length + ' 人');
       for (const it of active) {
-        parts.push('  ' + it.k + '   剩 ' + it.d + ' 天   ' + it.date);
+        parts.push('  ' + uid(it.k) + '  剩 ' + it.d + ' 天  <i>' + it.date + '</i>');
       }
       parts.push('');
     }
@@ -1094,7 +1099,7 @@ async function handle(env, msg) {
     if (tomorrow.length) {
       parts.push('📅 明天到期 ' + tomorrow.length + ' 人');
       for (const it of tomorrow) {
-        parts.push('  ' + it.k + '   ' + it.date);
+        parts.push('  ' + uid(it.k) + '  <i>' + it.date + '</i>');
       }
       parts.push('');
     }
@@ -1102,7 +1107,7 @@ async function handle(env, msg) {
     if (today.length) {
       parts.push('⏰ 今天到期 ' + today.length + ' 人');
       for (const it of today) {
-        parts.push('  ' + it.k + '   ' + it.date);
+        parts.push('  ' + uid(it.k) + '  <i>' + it.date + '</i>');
       }
       parts.push('');
     }
@@ -1111,19 +1116,19 @@ async function handle(env, msg) {
       parts.push('⚪ 已过期 ' + expired.length + ' 人');
       const show = expired.slice(0, 20);
       for (const it of show) {
-        parts.push('  ' + it.k + '   ' + it.date);
+        parts.push('  ' + uid(it.k) + '  <i>' + it.date + '</i>');
       }
       if (expired.length > 20) parts.push('  …还有 ' + (expired.length - 20) + ' 人');
       parts.push('');
     }
 
     parts.push('━━━━━━━━━━━━');
-    parts.push('共 ' + keys.length + ' 人 ｜ 有效 ' + active.length
-      + (tomorrow.length ? ' ｜ 明天到期 ' + tomorrow.length : '')
-      + (today.length ? ' ｜ 今天到期 ' + today.length : '')
-      + ' ｜ 已过期 ' + expired.length);
+    parts.push('<b>共 ' + keys.length + ' 人 ｜ 有效 ' + active.length + '</b>'
+      + (tomorrow.length ? ' ｜ 明天 ' + tomorrow.length : '')
+      + (today.length ? ' ｜ 今天 ' + today.length : '')
+      + ' ｜ 过期 ' + expired.length);
 
-    await send(cid, parts.join('\n'));
+    await sendHTML(cid, parts.join('\n'));
     return;
   }
 
@@ -1140,10 +1145,10 @@ async function handle(env, msg) {
       if (on) activeN++;
       const v = vis[k];
       const expTxt = u && u.expire ? fmtDay(u.expire) : '未激活';
-      lines.push(`${on ? '✅' : '⚪'} ${k}  ${v.name || '-'}${v.user ? ' @' + v.user : ''}  ${expTxt}`);
+      lines.push(`${on ? '✅' : '⚪'} <a href="tg://user?id=${k}">${k}</a>  ${v.name || '-'}${v.user ? ' @' + v.user : ''}  ${expTxt}`);
     }
     const head = `👥 来过 ${keys.length} 人 ｜ 有效 ${activeN} 人 ｜ 未激活 ${keys.length - activeN} 人\n\n`;
-    await send(cid, head + lines.join('\n'));
+    await sendHTML(cid, head + lines.join('\n'));
     return;
   }
 
