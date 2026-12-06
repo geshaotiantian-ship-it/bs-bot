@@ -1670,6 +1670,12 @@ async function pushAll(env) {
   let judged = 0;
   let lastJudgedErr = '';
 
+  // ★ 推送锁：这一期已经推过就不再推（防两个定时器并发导致重复）
+  const plock = users._lock || {};
+  if (plock.qh === latest.p && (Date.now() - (plock.ts || 0)) < 120000) {
+    return 'locked';
+  }
+
   // ① 先判定：谁有未结算的预测，就结算谁（不管有没有开自动推）
   for (const k of Object.keys(users)) {
     try {
@@ -1696,8 +1702,6 @@ async function pushAll(env) {
   }
 
   // 推送锁：存在 USERS 的 _lock 字段里，不再单独写 CONF（省 205 次写/天）
-  const plock = users._lock || {};
-  if (plock.qh === latest.p && (Date.now() - (plock.ts || 0)) < 90000) return 'locked';
 
   // ② 再推送：只给开了自动推、没被封、没过期的人
   const targets = Object.keys(users).filter(k => {
