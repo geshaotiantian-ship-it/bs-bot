@@ -1068,22 +1068,37 @@ async function handle(env, msg) {
       } catch (e) { return -1; }
     };
 
+    // ★ 按「到期日期」比较（不按剩余小时）
+    const nowBj = new Date(Date.now() + 8 * 3600000);
+    const todayStr = nowBj.toISOString().slice(0, 10);
+    const tomorrowStr = new Date(nowBj.getTime() + 86400000).toISOString().slice(0, 10);
+
     const active = [], tomorrow = [], today = [], expired = [];
     for (const k of keys) {
       const exp = users[k].expire;
-      if (!exp) continue;   // 没有到期时间 → 跳过（未激活）
-      const d = leftDays(exp);
-      const item = { k, d, date: fmtDate(exp) };
-      if (d >= 2) active.push(item);
-      else if (d === 1) tomorrow.push(item);
-      else if (d === 0) today.push(item);
+      if (!exp) continue;   // 没有到期时间 → 跳过
+      let expStr = '';
+      try {
+        const t = new Date(exp).getTime();
+        if (isNaN(t)) continue;
+        expStr = new Date(t + 8 * 3600000).toISOString().slice(0, 10);
+      } catch (e) { continue; }
+
+      const item = { k, date: expStr, d: leftDays(exp) };
+      if (expStr === todayStr) today.push(item);
+      else if (expStr === tomorrowStr) tomorrow.push(item);
+      else if (expStr > todayStr) active.push(item);
       else expired.push(item);
     }
+    active.sort((a, b) => b.date.localeCompare(a.date));
+    tomorrow.sort((a, b) => a.date.localeCompare(b.date));
+    today.sort((a, b) => a.date.localeCompare(b.date));
+    expired.sort((a, b) => b.date.localeCompare(a.date));
     active.sort((a, b) => b.d - a.d);
     today.sort((a, b) => b.d - a.d);
     expired.sort((a, b) => a.date.localeCompare(b.date));
 
-    const uid = (k) => `<a href="tg://user?id=${k}">${k}</a>`;
+    const uid = (k) => `<a href="tg://openmessage?user_id=${k}">${k}</a>`;
     const parts = [];
     parts.push('<b>👥 用户管理</b>');
     parts.push('');
@@ -1091,7 +1106,7 @@ async function handle(env, msg) {
     if (active.length) {
       parts.push('✅ 有效 ' + active.length + ' 人');
       for (const it of active) {
-        parts.push('  ' + uid(it.k) + '  剩 ' + it.d + ' 天  <i>' + it.date + '</i>');
+        parts.push('  ' + uid(it.k) + '  <i>' + it.date + '</i>');
       }
       parts.push('');
     }
@@ -1145,7 +1160,7 @@ async function handle(env, msg) {
       if (on) activeN++;
       const v = vis[k];
       const expTxt = u && u.expire ? fmtDay(u.expire) : '未激活';
-      lines.push(`${on ? '✅' : '⚪'} <a href="tg://user?id=${k}">${k}</a>  ${v.name || '-'}${v.user ? ' @' + v.user : ''}  ${expTxt}`);
+      lines.push(`${on ? '✅' : '⚪'} <a href="tg://openmessage?user_id=${k}">${k}</a>  ${v.name || '-'}${v.user ? ' @' + v.user : ''}  ${expTxt}`);
     }
     const head = `👥 来过 ${keys.length} 人 ｜ 有效 ${activeN} 人 ｜ 未激活 ${keys.length - activeN} 人\n\n`;
     await sendHTML(cid, head + lines.join('\n'));
