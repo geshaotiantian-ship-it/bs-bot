@@ -992,7 +992,7 @@ function voteKill(rows) {
 }
 
 async function buildPred(env, rank) {
-  const rows = await fetchRows(200);
+  const rows = await fetchRows(500);   // 500 期（jnd28 支持，样本更大）
   if (rows.length < 50) return null;
   const last = rows[rows.length - 1];
   const qh = last.p + 1;
