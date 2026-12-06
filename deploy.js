@@ -64,6 +64,14 @@ if (existN > 0 && newAvg < existAvg - 0.5) {
   console.log('   保留线上现有参数');
   process.exit(0);
 }
+// ★ 默认不自动部署（避免劣质参数覆盖）
+// 只有环境变量 AUTO_DEPLOY=1 时才真正部署
+if (process.env.AUTO_DEPLOY !== '1') {
+  console.log('⏸ 自动部署已关闭（AUTO_DEPLOY != 1）');
+  console.log('   新参数质量达标，但需人工确认后部署');
+  console.log('   扫描结果已保存，手动部署：AUTO_DEPLOY=1 node deploy.js');
+  process.exit(0);
+}
 console.log('✓ 新参数不差于现行，继续部署');
 
 // 生成 TOP100 代码块
