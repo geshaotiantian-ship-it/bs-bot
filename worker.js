@@ -981,9 +981,9 @@ function voteKill(rows) {
   if (tied.length > 1) {
     const wT = {};
     tied.forEach(k => { wT[k] = 0; });
-    for (const a of pool) {
-      const k = A4[exclPair(a, last.p + 1, last)];
-      if (tied.indexOf(k) >= 0) wT[k] += (a.acc || 90) / 100;
+    for (const item of pool) {
+      const k = A4[exclPair(item.a, last.p + 1, last)];
+      if (tied.indexOf(k) >= 0) wT[k] += ((item.a && item.a.acc) || 90) / 100;
     }
     let wB = tied[0], wV = -1;
     for (const k of tied) if (wT[k] > wV) { wV = wT[k]; wB = k; }
