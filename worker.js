@@ -1660,6 +1660,13 @@ export default {
     }
 
     if (url.pathname === '/push') {
+      // ★ 简单鉴权：防止外人刷接口消耗 KV 配额
+      // 无 k 参数 = 定时器调用（允许）；有 k 但不对 = 拒绝
+      const key = url.searchParams.get('k');
+      const expect = env.PUSH_KEY || 'bq2024pc28';
+      if (key !== null && key !== expect) {
+        return new Response('forbidden', { status: 403 });
+      }
       const n = await pushAll(env);
       return new Response('pushed ' + n);
     }
