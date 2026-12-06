@@ -367,6 +367,25 @@ function daysLeft(exp) {
   if (isNaN(t)) return -999;
   return (t - Date.now()) / 86400000;   // 保留小数，便于精确判断
 }
+// 日期格式化：只显示 YYYY-MM-DD（北京时间）
+function fmtDay(exp) {
+  if (!exp) return '无记录';
+  try {
+    const t = new Date(exp).getTime();
+    if (isNaN(t)) return '无记录';
+    return new Date(t + 8 * 3600000).toISOString().slice(0, 10);
+  } catch (e) { return '无记录'; }
+}
+// 剩余天数（取整）
+function leftDays(exp) {
+  if (!exp) return -1;
+  try {
+    const t = new Date(exp).getTime();
+    if (isNaN(t)) return -1;
+    return Math.ceil((t - Date.now()) / 86400000);
+  } catch (e) { return -1; }
+}
+
 
 async function fetchRows(limit) {
   const n = limit || 30;
@@ -978,9 +997,44 @@ async function handle(env, msg) {
   if (cmd === '/cards') {
     if (!isAdmin) { await send(cid, '❌ 无权限'); return; }
     const cards = await kvGet(env, 'CARDS', 'all', {});
-    const unused = Object.keys(cards).filter(k => !cards[k].used_by);
-    const used = Object.keys(cards).filter(k => cards[k].used_by);
-    await send(cid, `卡密 ${Object.keys(cards).length} 张｜未用 ${unused.length}｜已用 ${used.length}\n\n未用：\n${unused.slice(0, 30).join('\n') || '无'}`);
+    const codes = Object.keys(cards);
+    const unused = codes.filter(k => !cards[k].used_by);
+    const used = codes.filter(k => cards[k].used_by);
+
+    const parts = [];
+    parts.push('🎫 卡密管理');
+    parts.push('');
+    parts.push('📦 总数：' + codes.length + ' 张');
+    parts.push('✅ 未用：' + unused.length + ' 张');
+    parts.push('🔒 已用：' + used.length + ' 张');
+    parts.push('');
+
+    if (unused.length) {
+      // 按天数分组
+      const byDays = {};
+      for (const code of unused) {
+        const c = cards[code];
+        const key = c.label || ((c.days || 30) + ' 天');
+        if (!byDays[key]) byDays[key] = [];
+        byDays[key].push(code);
+      }
+      parts.push('━━━━━━━━━━━━');
+      parts.push('未用卡密（按时长分组）');
+      parts.push('');
+      for (const label of Object.keys(byDays).sort()) {
+        const list = byDays[label];
+        parts.push('【' + label + '】' + list.length + ' 张');
+        for (const c of list.slice(0, 10)) {
+          parts.push('  ' + c);
+        }
+        if (list.length > 10) parts.push('  …还有 ' + (list.length - 10) + ' 张');
+        parts.push('');
+      }
+    } else {
+      parts.push('⚠️ 没有未使用的卡密，需要 /gen 生成');
+    }
+
+    await send(cid, parts.join('\n'));
     return;
   }
 
@@ -1085,8 +1139,8 @@ async function handle(env, msg) {
       const on = u && daysLeft(u.expire) >= 0;
       if (on) activeN++;
       const v = vis[k];
-      lines.push(`${on ? '✅' : '⚪'} ${k}  ${v.name || '-'}${v.user ? ' @' + v.user : ''}`
-        + (u ? `  到期 ${u.expire}` : '  未激活'));
+      const expTxt = u && u.expire ? fmtDay(u.expire) : '未激活';
+      lines.push(`${on ? '✅' : '⚪'} ${k}  ${v.name || '-'}${v.user ? ' @' + v.user : ''}  ${expTxt}`);
     }
     const head = `👥 来过 ${keys.length} 人 ｜ 有效 ${activeN} 人 ｜ 未激活 ${keys.length - activeN} 人\n\n`;
     await send(cid, head + lines.join('\n'));
