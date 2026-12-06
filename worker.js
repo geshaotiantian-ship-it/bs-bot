@@ -1691,7 +1691,7 @@ async function pushAll(env) {
 
   // ④ ★ 关键：等 400ms 后重读，如果票据不是自己的 → 被别人覆盖了，退出
   try {
-    await new Promise(r => setTimeout(r, 400));
+    await new Promise(r => setTimeout(r, 2500));   // 等 KV 全球同步再验证
     const verify = await kvGet(env, 'USERS', 'all', {});
     const vlock = (verify && verify._lock) || {};
     if (vlock.ticket !== myTicket) return 'race-lost';
