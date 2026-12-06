@@ -1658,6 +1658,9 @@ function isClosed() {
 }
 
 // ===================== 定时推送 =====================
+let memLockQh = 0;        // 内存锁：同一 Worker 实例内防重
+let memLockTs = 0;
+
 async function pushAll(env) {
   if (isClosed()) return 'closed';
 
@@ -1672,11 +1675,15 @@ async function pushAll(env) {
   let judged = 0;
   let lastJudgedErr = '';
 
-  // ★ 推送锁：这一期已经推过就不再推（防两个定时器并发导致重复）
+  // ★ 推送锁（三层）
+  // ① 内存锁：同实例内 90 秒内不重推（最快，0 成本）
+  if (memLockQh === latest.p && (Date.now() - memLockTs) < 90000) return 'memlocked';
+  // ② KV 锁：跨实例防重
   const plock = users._lock || {};
-  if (plock.qh === latest.p && (Date.now() - (plock.ts || 0)) < 120000) {
-    return 'locked';
-  }
+  if (plock.qh === latest.p && (Date.now() - (plock.ts || 0)) < 120000) return 'locked';
+  // 立即占锁（不等推送结束）
+  memLockQh = latest.p;
+  memLockTs = Date.now();
 
   // ① 先判定：谁有未结算的预测，就结算谁（不管有没有开自动推）
   for (const k of Object.keys(users)) {
