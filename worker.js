@@ -1675,17 +1675,27 @@ async function pushAll(env) {
   let judged = 0;
   let lastJudgedErr = '';
 
-  // ★ 推送锁（三层，先占锁再推）
-  // ① 内存锁：同实例内 90 秒内不重推（0 成本，最快）
+  // ★ 推送锁（CAS 式：写入后重读验证，谁的值还在谁推）
+  // ① 内存锁：同实例内 90 秒
   if (memLockQh === latest.p && (Date.now() - memLockTs) < 90000) return 'memlocked';
-  // ② KV 锁：跨实例防重
+  // ② 已有锁就退出
   const plock = users._lock || {};
   if (plock.qh === latest.p && (Date.now() - (plock.ts || 0)) < 150000) return 'locked';
-  // ③ 立即占锁并写回（不等推送结束，窗口从 30 秒缩到 0）
+
+  // ③ 抢占：用时间戳当票据
   memLockQh = latest.p;
   memLockTs = Date.now();
-  users._lock = { qh: latest.p, ts: Date.now() };
+  const myTicket = Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+  users._lock = { qh: latest.p, ts: Date.now(), ticket: myTicket };
   try { await kvPut(env, 'USERS', 'all', users); } catch (e) {}
+
+  // ④ ★ 关键：等 400ms 后重读，如果票据不是自己的 → 被别人覆盖了，退出
+  try {
+    await new Promise(r => setTimeout(r, 400));
+    const verify = await kvGet(env, 'USERS', 'all', {});
+    const vlock = (verify && verify._lock) || {};
+    if (vlock.ticket !== myTicket) return 'race-lost';
+  } catch (e) {}
 
   // ① 先判定：谁有未结算的预测，就结算谁（不管有没有开自动推）
   for (const k of Object.keys(users)) {
