@@ -580,13 +580,19 @@ async function buildPred(env, rank) {
   combo.forEach(c => nums.push(...codes[c]));
   nums.sort((a, b) => a - b);
 
-  // 首次算出答案 → 记下来（已有同答案就不重复写，省 KV 写入）
+  // ★ 真正的答案锁定：一旦本期有答案，永远沿用，绝不覆盖
+  //    （配置变更不能改变已经发出去的答案）
   try {
     const prev = await kvGet(env, 'STATS', ck, null);
-    if (!prev || prev.kill !== kill) {
-      await kvPut(env, 'STATS', ck, { kill, votePct, votePool, voteTopVotes, at: Date.now() });
+    if (prev && prev.kill) {
+      // 已有答案 → 无论如何都沿用（保证同期一致）
+      kill = prev.kill;
+      votePct = prev.votePct || votePct;
+      votePool = prev.votePool || votePool;
+      voteTopVotes = prev.voteTopVotes || voteTopVotes;
     } else {
-      kill = prev.kill;   // 沿用已锁定的答案
+      // 首次 → 写入锁定
+      await kvPut(env, 'STATS', ck, { kill, votePct, votePool, voteTopVotes, at: Date.now() });
     }
   } catch (e) {}
 
