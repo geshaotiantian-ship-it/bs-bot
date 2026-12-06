@@ -37,14 +37,35 @@ if (avgOOS !== null && avgOOS < MIN_OOS) {
   process.exit(0);
 }
 
-console.log('✓ 质量达标：' + top.length + ' 组' + (avgOOS !== null ? '，样本外 ' + avgOOS.toFixed(1) + '%' : '') + '，继续部署');
+console.log('✓ 质量门控通过：' + top.length + ' 组' + (avgOOS !== null ? '，样本外 ' + avgOOS.toFixed(1) + '%' : ''));
 
-const lines = top.map(a =>
-  `  { p0: ${a.p0}, p1: ${a.p1}, m: ${a.m}, mod: ${a.mod}, lo: ${a.lo.toFixed(3)}, hi: ${a.hi.toFixed(3)}, acc: ${a.acc.toFixed(1)}, h10: ${a.h10 !== undefined ? a.h10 : a.acc}, h27: ${a.h27 !== undefined ? a.h27 : a.acc} }`);
-const block = 'const TOP100 = [\n' + lines.join(',\n') + '\n];\nconst TOP8 = TOP100.slice(0, 8);';
+// ★ 只有「新参数质量 ≥ 现行参数」时才替换
+const fs2 = require('fs');
+const wp2 = path.join(__dirname, 'worker.js');
+let existSrc = '';
+try { existSrc = fs2.readFileSync(wp2, 'utf8'); } catch (e) {}
+const existMatch = existSrc.match(/const TOP100 = \[([\s\S]*?)\n\];/);
+let existAvg = 0, existN = 0;
+if (existMatch) {
+  for (const line of existMatch[1].split('\n')) {
+    if (!line.includes('p0:')) continue;
+    const m2 = line.match(/acc: ([\d.]+)/);
+    if (m2) { existAvg += parseFloat(m2[1]); existN++; }
+  }
+  if (existN) existAvg /= existN;
+}
 
-const wp = path.join(__dirname, 'worker.js');
-let src = fs.readFileSync(wp, 'utf8');
+const newAvg = top.reduce((s,a)=>s+(a.acc||0),0) / top.length;
+console.log('现行参数: ' + existN + ' 组，平均 ' + existAvg.toFixed(2) + '%');
+console.log('新参数:   ' + top.length + ' 组，平均 ' + newAvg.toFixed(2) + '%');
+
+if (existN > 0 && newAvg < existAvg - 0.5) {
+  console.log('⛔ 新参数平均比现行低 ' + (existAvg - newAvg).toFixed(2) + ' 个点，跳过部署');
+  console.log('   保留线上现有参数');
+  process.exit(0);
+}
+console.log('✓ 新参数不差于现行，继续部署');
+
 src = src.replace(/const TOP100 = \[[\s\S]*?\n\];\nconst TOP8 = TOP100\.slice\(0, 8\);/, block);
 src = src.replace('__BOT_TOKEN__', BOT);      // 部署时才注入真 token
 console.log('已更新 worker.js（token 已注入）');
