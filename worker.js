@@ -78,7 +78,11 @@ const HELP = `📖 会员使用手册
 ━━━━━━━━━━━━━━
 · 每天 19:00~19:33 封盘，不推送
 · 到期自动停止，续费后继续
-· 报数仅供参考，自负盈亏`;
+· 报数仅供参考，自负盈亏
+
+🔍 数据查询
+/yl 和值遗漏 · /yltop 遗漏推荐
+/zl 龙虎循环 · /tj 今日统计`;
 
 const ADMIN_HELP = `🔧 管理员命令
 
@@ -954,15 +958,14 @@ function voteKill(rows) {
          + Math.round(50 * (100 - h50) / 100);
   };
   // 最新搜索最优：80 期窗口 + 前 30 组 + 线性权重（81.3% ｜ 连中 65 ｜ 连挂 3）
-  // 450 组合最优：40 期窗口 + 前 80 组 + 命中数立方加权（全期 83.0% ｜ 连挂 2）
-  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 40), miss: missOf(a) }));
+  // 500期数据回测最优：30 期窗口 + 前 50 组 + 等权（全期 80.0% ｜ 近50期 80%）
+  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 30), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
-  let pool = scored.slice(0, 80);
-  if (!pool.length) pool = TOP100.slice(0, 80).map(a => ({ a, h: 0.5, miss: 4 }));
+  let pool = scored.slice(0, 50);
+  if (!pool.length) pool = TOP100.slice(0, 50).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
-    const hits = Math.max(item.h * 40, 1);          // 40 期命中数
-    tally[A4[ex]] += hits * hits * hits;            // 立方加权
+    tally[A4[ex]] += 1;                             // 等权
   }
   // 谁的加权票数最高就杀谁，不做任何人为干预
   let best = null, bestW = -1;
@@ -1264,7 +1267,7 @@ async function handle(env, msg) {
       pending: { qh: predV.qh, kill: predV.kill, combo: predV.combo, codes: predV.codes }
     });
     await kvPut(env, 'USERS', 'all', users);
-    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 40 期最优的 80 组」加权投票出结果。\n想换回单组：/top8 点数字。');
+    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 30 期最优的 50 组」投票出结果。\n想换回单组：/top8 点数字。');
     return;
   }
 
@@ -1283,6 +1286,92 @@ async function handle(env, msg) {
       `特码中 ${st.special || 0} ｜ 双组中 ${st.combo || 0} ｜ 单挑中 ${st.single || 0}`
     ];
     await send(cid, lines.join('\n'));
+    return;
+  }
+
+  // ===== 遗漏查询 =====
+  if (cmd === '/yl' || cmd === '/遗漏') {
+    try {
+      const r = await fetch('https://jnd28.pw/api/yl?_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const j = await r.json();
+      const d = j.data || {};
+      const arr = Object.entries(d).map(([k, v]) => [parseInt(k), v]).filter(x => !isNaN(x[0]));
+      const top = arr.slice().sort((a, b) => b[1] - a[1]).slice(0, 12);
+      const lines = ['📊 和值遗漏（越久没开越靠前）', ''];
+      for (const [s2, n] of top) {
+        const cls = (s2 >= 14 ? '大' : '小') + (s2 % 2 ? '单' : '双');
+        lines.push(`  ${String(s2).padStart(2)} ${cls} 已经 ${n} 期没开`);
+      }
+      await send(cid, lines.join('\n'));
+    } catch (e) {
+      await send(cid, '❌ 取遗漏失败：' + e.message);
+    }
+    return;
+  }
+
+  // ===== 龙虎循环 =====
+  if (cmd === '/zl' || cmd === '/龙虎') {
+    try {
+      const r = await fetch('https://jnd28.pw/api/zl?_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const j = await r.json();
+      const d = (j.data || []).slice(0, 8);
+      if (!d.length) { await send(cid, '暂无数据'); return; }
+      const lines = ['🐉 龙虎循环统计', ''];
+      for (const x of d) {
+        lines.push(`${x.dragon_content} ｜ ${x.dragon_type} ｜ 连续 ${x.dragon_count} 期`);
+      }
+      await send(cid, lines.join('\n'));
+    } catch (e) {
+      await send(cid, '❌ 取龙虎失败：' + e.message);
+    }
+    return;
+  }
+
+  // ===== 今日统计 =====
+  if (cmd === '/tj' || cmd === '/今日') {
+    try {
+      const r = await fetch('https://jnd28.pw/api/tj?_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const j = await r.json();
+      const d = j.data || {};
+      const arr = Object.entries(d).map(([k, v]) => [parseInt(k), v]).filter(x => !isNaN(x[0]));
+      const hot = arr.slice().sort((a, b) => b[1] - a[1]).slice(0, 6);
+      const cold = arr.slice().sort((a, b) => a[1] - b[1]).slice(0, 6);
+      const lines = [`📅 今日统计（${j.date || ''}）`, '', '🔥 开得最多：'];
+      for (const [s2, n] of hot) lines.push(`  ${s2}: ${n} 次`);
+      lines.push('', '❄️ 开得最少：');
+      for (const [s2, n] of cold) lines.push(`  ${s2}: ${n} 次`);
+      await send(cid, lines.join('\n'));
+    } catch (e) {
+      await send(cid, '❌ 取今日统计失败：' + e.message);
+    }
+    return;
+  }
+
+  // ===== 遗漏最久的和值推荐 =====
+  if (cmd === '/yltop' || cmd === '/看漏') {
+    try {
+      const r = await fetch('https://jnd28.pw/api/yl?_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const j = await r.json();
+      const d = j.data || {};
+      const arr = Object.entries(d).map(([k, v]) => [parseInt(k), v]).filter(x => !isNaN(x[0]))
+        .sort((a, b) => b[1] - a[1]).slice(0, 6);
+      const clsCnt = {'小双':0,'小单':0,'大双':0,'大单':0};
+      for (const [s2, n] of arr) {
+        const cls = (s2 >= 14 ? '大' : '小') + (s2 % 2 ? '单' : '双');
+        clsCnt[cls] += n;
+      }
+      const best = Object.entries(clsCnt).sort((a,b)=>b[1]-a[1])[0];
+      const lines = ['💡 遗漏最久的 6 个和值：'];
+      for (const [s2, n] of arr) {
+        const cls = (s2 >= 14 ? '大' : '小') + (s2 % 2 ? '单' : '双');
+        lines.push(`  ${s2} ${cls} — ${n} 期没开`);
+      }
+      lines.push('', `⚠️ 这些期里 ${best[0]} 最多（合计遗漏 ${best[1]} 期）`);
+      lines.push('（仅供参考，遗漏不代表必开）');
+      await send(cid, lines.join('\n'));
+    } catch (e) {
+      await send(cid, '❌ 失败：' + e.message);
+    }
     return;
   }
 
