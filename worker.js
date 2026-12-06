@@ -1675,15 +1675,17 @@ async function pushAll(env) {
   let judged = 0;
   let lastJudgedErr = '';
 
-  // ★ 推送锁（三层）
-  // ① 内存锁：同实例内 90 秒内不重推（最快，0 成本）
+  // ★ 推送锁（三层，先占锁再推）
+  // ① 内存锁：同实例内 90 秒内不重推（0 成本，最快）
   if (memLockQh === latest.p && (Date.now() - memLockTs) < 90000) return 'memlocked';
   // ② KV 锁：跨实例防重
   const plock = users._lock || {};
-  if (plock.qh === latest.p && (Date.now() - (plock.ts || 0)) < 120000) return 'locked';
-  // 立即占锁（不等推送结束）
+  if (plock.qh === latest.p && (Date.now() - (plock.ts || 0)) < 150000) return 'locked';
+  // ③ 立即占锁并写回（不等推送结束，窗口从 30 秒缩到 0）
   memLockQh = latest.p;
   memLockTs = Date.now();
+  users._lock = { qh: latest.p, ts: Date.now() };
+  try { await kvPut(env, 'USERS', 'all', users); } catch (e) {}
 
   // ① 先判定：谁有未结算的预测，就结算谁（不管有没有开自动推）
   for (const k of Object.keys(users)) {
@@ -1745,10 +1747,7 @@ async function pushAll(env) {
   if (judged > 0 || sent > 0) {
     await kvPut(env, 'USERS', 'all', users);
   }
-  // 锁跟着 USERS 一起写（不额外消耗写操作）
-  if (sent > 0) {
-    users._lock = { qh: latest.p, ts: Date.now() };
-  }
+  // 锁已在开头写过，这里只更新用户数据
   return 'judged ' + judged + ' / pushed ' + sent + (lastJudgedErr ? ' | ' + lastJudgedErr : '');
 }
 
