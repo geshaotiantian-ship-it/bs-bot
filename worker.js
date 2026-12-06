@@ -1484,17 +1484,56 @@ async function pushAll(env) {
   memLockTs = Date.now();
   const myTicket = Date.now() + '_' + Math.random().toString(36).slice(2, 8);
   users._lock = { qh: latest.p, ts: Date.now(), ticket: myTicket };
-  // 合并上次攒下的用户数据
+
+  // ★ 先算好本期预测（占锁时就能把 pending 一起写进去）
+  let prePred = null;
+  try { prePred = await buildPred(env, 0); } catch (e) {}
+  const targetQh = prePred ? prePred.qh : (latest.p + 1);
+
+  // ★ 结算上期 + 记本期 pending（全在内存，一次写入）
+  let judgedPre = 0;
+  const confPre = conf0;
+  const bansPre = confPre.bans || {};
+  for (const k of Object.keys(users)) {
+    if (k.startsWith('_')) continue;
+    const u = users[k];
+    try {
+      // 结算上期
+      if (u.pending && Number(u.pending.qh) > 0) {
+        const pqh = Number(u.pending.qh);
+        if (latest.p >= pqh) {
+          const actual = rows.filter(r => r.p === pqh)[0];
+          if (actual) {
+            u.stats = updateStats(u.stats || {}, judge(u.pending, actual.s));
+            u.pending = null;
+            judgedPre++;
+          } else if (latest.p - pqh > 300) {
+            u.pending = null;   // 太久没数据，放弃
+          }
+        }
+      }
+      // 记本期 pending（只给会推的人）
+      const willPush = u.reporting !== false
+        && !(bansPre[k] && (bansPre[k].until === 0 || bansPre[k].until > Date.now()))
+        && daysLeft(u.expire) >= 0;
+      if (prePred && willPush && u.lastPush !== latest.p) {
+        u.pending = { qh: prePred.qh, kill: prePred.kill, combo: prePred.combo, codes: prePred.codes };
+      }
+    } catch (e) {}
+  }
+
+  // 合并上次攒的 lastPush
   if (pendingSaveUsers) {
     for (const k of Object.keys(pendingSaveUsers)) {
       if (k.startsWith('_')) continue;
-      if (users[k]) {
+      if (users[k] && pendingSaveUsers[k].lastPush) {
         users[k].lastPush = pendingSaveUsers[k].lastPush;
-        if (pendingSaveUsers[k].stats) users[k].stats = pendingSaveUsers[k].stats;
       }
     }
     pendingSaveUsers = null;
   }
+
+  // ★ 一次写入（_lock + 结算 stats + 本期 pending + 上次 lastPush）
   try { await kvPut(env, 'USERS', 'all', users); } catch (e) {}
 
   // ④ ★ 关键：等 400ms 后重读，如果票据不是自己的 → 被别人覆盖了，退出
@@ -1562,13 +1601,14 @@ async function pushAll(env) {
     } catch (e) { }
   }
 
-  // ★ 省 KV 写入：结算必须立即落盘；纯推送攒到下次占锁一起写
-  if (judged > 0) {
-    await kvPut(env, 'USERS', 'all', users);
-  } else if (sent > 0) {
-    pendingSaveUsers = users;   // 暂存，下期占锁时合并写入
+  // ★ pending 已在占锁时落盘；lastPush 攒到下次占锁（省一次写入）
+  if (sent > 0) {
+    pendingSaveUsers = {};
+    for (const k of targets) {
+      if (users[k]) pendingSaveUsers[k] = { lastPush: users[k].lastPush };
+    }
   }
-  return 'judged ' + judged + ' / pushed ' + sent + (lastJudgedErr ? ' | ' + lastJudgedErr : '');
+  return 'judged ' + (judgedPre + judged) + ' / pushed ' + sent + (lastJudgedErr ? ' | ' + lastJudgedErr : '');
 }
 
 // ===================== 入口 =====================
