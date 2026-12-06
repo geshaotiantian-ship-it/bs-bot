@@ -485,13 +485,35 @@ function voteKill(rows) {
   // 53544 组合最优：166 期窗口 + 前 5 组 + 五次方加权（全期 84.7% ｜ 近100期 92% ｜ 连挂 2）
   const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 166), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
-  let pool = scored.slice(0, 5);
-  if (!pool.length) pool = TOP100.slice(0, 5).map(a => ({ a, h: 0.5, miss: 4 }));
+
+  // ★ 自适应池子大小：检查前 5 组最近 8 期是否失效
+  let poolSize = 5;
+  let fallback = '';
+  try {
+    const top5 = scored.slice(0, 5);
+    let dead = 0;
+    for (const it of top5) {
+      const recent = backtest(it.a, rows, 8);   // 最近 8 期命中率
+      if (recent < 0.5) dead++;                 // 低于 50% = 失效
+    }
+    if (dead >= 3) {
+      poolSize = 15;                            // 3 组以上失效 → 扩到 15 组
+      fallback = '扩池15';
+    } else if (dead >= 2) {
+      poolSize = 10;                            // 2 组失效 → 扩到 10 组
+      fallback = '扩池10';
+    }
+  } catch (e) {}
+
+  let pool = scored.slice(0, poolSize);
+  if (!pool.length) pool = TOP100.slice(0, poolSize).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
     const hits = Math.max(item.h * 166, 1);         // 166 期命中数
     tally[A4[ex]] += hits * hits * hits * hits * hits;  // 五次方加权
   }
+  if (fallback) voteKill._fallback = fallback;      // 记录降级状态
+  else voteKill._fallback = '';
   // 谁的加权票数最高就杀谁，不做任何人为干预
   let best = null, bestW = -1;
   for (const k in tally) if (tally[k] > bestW) { bestW = tally[k]; best = k; }
