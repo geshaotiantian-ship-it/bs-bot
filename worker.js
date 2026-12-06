@@ -1299,12 +1299,38 @@ async function handle(env, msg) {
       const top = arr.slice().sort((a, b) => b[1] - a[1]).slice(0, 12);
       const lines = ['📊 和值遗漏（越久没开越靠前）', ''];
       for (const [s2, n] of top) {
-        const cls = (s2 >= 14 ? '大' : '小') + (s2 % 2 ? '单' : '双');
-        lines.push(`  ${String(s2).padStart(2)} ${cls} 已经 ${n} 期没开`);
+        lines.push(`  ${String(s2).padStart(2)} 已经 ${n} 期没开`);
       }
       await send(cid, lines.join('\n'));
     } catch (e) {
       await send(cid, '❌ 取遗漏失败：' + e.message);
+    }
+    return;
+  }
+
+  // ===== 单个和值遗漏查询 =====
+  if (cmd === '/c') {
+    if (!args.length) {
+      await send(cid, '用法：/c 和值\n例：/c 27 → 查 27 有多少期没开\n也可：/c 0 到 /c 27');
+      return;
+    }
+    const want = parseInt(args[0], 10);
+    if (isNaN(want) || want < 0 || want > 27) {
+      await send(cid, '❌ 和值必须在 0 到 27 之间');
+      return;
+    }
+    try {
+      const r = await fetch('https://jnd28.pw/api/yl?_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const j = await r.json();
+      const d = j.data || {};
+      const n = d[String(want).padStart(2, '0')];
+      if (n === undefined || n === null) {
+        await send(cid, `❌ 没查到和值 ${want} 的数据`);
+        return;
+      }
+      await send(cid, `${want} 有 ${n} 期未开`);
+    } catch (e) {
+      await send(cid, '❌ 查询失败：' + e.message);
     }
     return;
   }
@@ -1355,18 +1381,10 @@ async function handle(env, msg) {
       const d = j.data || {};
       const arr = Object.entries(d).map(([k, v]) => [parseInt(k), v]).filter(x => !isNaN(x[0]))
         .sort((a, b) => b[1] - a[1]).slice(0, 6);
-      const clsCnt = {'小双':0,'小单':0,'大双':0,'大单':0};
-      for (const [s2, n] of arr) {
-        const cls = (s2 >= 14 ? '大' : '小') + (s2 % 2 ? '单' : '双');
-        clsCnt[cls] += n;
-      }
-      const best = Object.entries(clsCnt).sort((a,b)=>b[1]-a[1])[0];
       const lines = ['💡 遗漏最久的 6 个和值：'];
       for (const [s2, n] of arr) {
-        const cls = (s2 >= 14 ? '大' : '小') + (s2 % 2 ? '单' : '双');
-        lines.push(`  ${s2} ${cls} — ${n} 期没开`);
+        lines.push(`  ${s2} — ${n} 期没开`);
       }
-      lines.push('', `⚠️ 这些期里 ${best[0]} 最多（合计遗漏 ${best[1]} 期）`);
       lines.push('（仅供参考，遗漏不代表必开）');
       await send(cid, lines.join('\n'));
     } catch (e) {
