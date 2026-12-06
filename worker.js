@@ -473,47 +473,6 @@ function voteKill(rows) {
   if (!rows || rows.length < 2) return { kill: '大单', pct: {'小双':25,'小单':25,'大双':25,'大单':25}, poolSize: 0, tie: false, topVotes: 0 };
   const last = rows[rows.length - 1];
 
-  // ★ 核心策略：50+100 双窗口投票「杀开得最少的」
-  //   回测：全期 79.0% ｜ 近30期 93% ｜ 近50期 94% ｜ 连中 41 ｜ 连挂 3
-  if (rows.length >= 110) {
-    const W1 = 50, W2 = 100;
-    const freqOf = (w) => {
-      const seg = rows.slice(-w - 1, -1);
-      const c = { '小双': 0, '小单': 0, '大双': 0, '大单': 0 };
-      for (const r of seg) c[r.c2] = (c[r.c2] || 0) + 1;
-      return c;
-    };
-    const f1 = freqOf(W1), f2 = freqOf(W2);
-    const min1 = Math.min(...A4.map(k => f1[k]));
-    const min2 = Math.min(...A4.map(k => f2[k]));
-    const cand1 = A4.filter(k => f1[k] === min1);   // 50期里最少的
-    const cand2 = A4.filter(k => f2[k] === min2);   // 100期里最少的
-
-    let killK;
-    const inter = cand1.filter(k => cand2.indexOf(k) >= 0);
-    if (inter.length === 1) {
-      killK = inter[0];                             // 两个窗口一致 → 高置信度
-    } else if (inter.length > 1) {
-      // 多个候选 → 选 100 期频率最低的
-      killK = inter.reduce((a, b) => (f2[a] <= f2[b] ? a : b));
-    } else {
-      // 不一致 → 选「两个窗口频率之和最低」的
-      killK = A4.reduce((a, b) =>
-        ((f1[a] + f2[a]) <= (f1[b] + f2[b]) ? a : b));
-    }
-
-    const total = W1;
-    const pct = {};
-    for (const k of A4) pct[k] = Math.round((f1[k] / total) * 100);
-    return {
-      kill: killK,
-      pct,
-      poolSize: W1,
-      tie: inter.length === 1 ? false : true,
-      topVotes: total - f1[killK],
-      mode: 'dual50_100'
-    };
-  }
 
   const tally = { '小双': 0, '小单': 0, '大双': 0, '大单': 0 };
   const missOf = a => {
@@ -525,15 +484,15 @@ function voteKill(rows) {
          + Math.round(50 * (100 - h50) / 100);
   };
   // 最新搜索最优：80 期窗口 + 前 30 组 + 线性权重（81.3% ｜ 连中 65 ｜ 连挂 3）
-  // 8640 组合最优：60 期窗口 + 前 3 组 + acc1 加权（全期 79.5% ｜ 近16期 88% ｜ 近25期 92% ｜ 连挂 3）
-  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 60), miss: missOf(a) }));
+  // 6400 组合最优（含分散度约束）：10 期窗口 + 前 4 组 + hi5 加权（全期 81.5% ｜ 近16期 88% ｜ 连挂 2 ｜ 杀组最大 45%）
+  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 10), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
 
   // ★ 自适应池子大小：检查前 5 组最近 8 期是否失效
-  let poolSize = 3;
+  let poolSize = 4;
   let fallback = '';
   try {
-    const top5 = scored.slice(0, 3);
+    const top5 = scored.slice(0, 4);
     let dead = 0;
     for (const it of top5) {
       const recent = backtest(it.a, rows, 8);   // 最近 8 期命中率
@@ -548,13 +507,12 @@ function voteKill(rows) {
     }
   } catch (e) {}
 
-  let pool = scored.slice(0, Math.max(poolSize, 3));
+  let pool = scored.slice(0, Math.max(poolSize, 4));
   if (!pool.length) pool = TOP100.slice(0, poolSize).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
-    const hits = Math.max(item.h * 60, 1);          // 60 期命中数
-    const acc = (item.a.acc || 90) / 100;
-    tally[A4[ex]] += hits * acc;                    // acc1: 命中 × 声明准确率
+    const hits = Math.max(item.h * 10, 1);           // 10 期命中数
+    tally[A4[ex]] += hits * hits * hits * hits * hits;  // 五次方加权
   }
   if (fallback) voteKill._fallback = fallback;      // 记录降级状态
   else voteKill._fallback = '';
@@ -875,7 +833,7 @@ async function handle(env, msg) {
       pending: keepPending || { qh: predV.qh, kill: predV.kill, combo: predV.combo, codes: predV.codes }
     });
     await kvPut(env, 'USERS', 'all', users);
-    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 60 期最优的 3 组」投票出结果。\n想换回单组：/top8 点数字。');
+    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 10 期最优的 4 组」投票出结果。\n想换回单组：/top8 点数字。');
     return;
   }
 
