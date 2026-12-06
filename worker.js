@@ -953,14 +953,14 @@ function voteKill(rows) {
          + Math.round(27 * (100 - h27) / 100)
          + Math.round(50 * (100 - h50) / 100);
   };
-  // 630 组合最新最优：80 期窗口 + 前 30 组 + 按 50 期命中率加权（82.3% ｜ 连中 67 ｜ 连挂 3）
-  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 80), h50: backtest(a, rows, 50) }));
+  // 最新搜索最优：80 期窗口 + 前 30 组 + 线性权重（81.3% ｜ 连中 65 ｜ 连挂 3）
+  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 80), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
   let pool = scored.slice(0, 30);
-  if (!pool.length) pool = TOP100.slice(0, 30).map(a => ({ a, h: 0.5, h50: 0.5 }));
+  if (!pool.length) pool = TOP100.slice(0, 30).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
-    tally[A4[ex]] += Math.max(item.h50 * 50, 0.5);   // 50 期命中数当权重
+    tally[A4[ex]] += 1 / (1 + item.miss);          // 线性权重：挂数越少权重越大
   }
   // 谁的加权票数最高就杀谁，不做任何人为干预
   let best = null, bestW = -1;
