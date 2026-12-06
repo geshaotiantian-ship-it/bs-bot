@@ -963,11 +963,11 @@ function voteKill(rows) {
          + Math.round(50 * (100 - h50) / 100);
   };
   // 最新搜索最优：80 期窗口 + 前 30 组 + 线性权重（81.3% ｜ 连中 65 ｜ 连挂 3）
-  // 500期数据回测最优：30 期窗口 + 前 50 组 + 等权（全期 80.0% ｜ 近50期 80%）
-  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 30), miss: missOf(a) }));
+  // 9408 组合最优：250 期窗口 + 前 30 组 + 等权（全期 88.9% ｜ 连中 61 ｜ 连挂 1）
+  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 250), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
-  let pool = scored.slice(0, 50);
-  if (!pool.length) pool = TOP100.slice(0, 50).map(a => ({ a, h: 0.5, miss: 4 }));
+  let pool = scored.slice(0, 30);
+  if (!pool.length) pool = TOP100.slice(0, 30).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
     tally[A4[ex]] += 1;                             // 等权
@@ -1272,7 +1272,7 @@ async function handle(env, msg) {
       pending: { qh: predV.qh, kill: predV.kill, combo: predV.combo, codes: predV.codes }
     });
     await kvPut(env, 'USERS', 'all', users);
-    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 30 期最优的 50 组」投票出结果。\n想换回单组：/top8 点数字。');
+    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 250 期最优的 30 组」投票出结果。\n想换回单组：/top8 点数字。');
     return;
   }
 
