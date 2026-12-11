@@ -1465,6 +1465,7 @@ function isClosed() {
 
 // ===================== 定时推送 =====================
 let memLockQh = 0;
+let pendingSaveUsers = null;        // 待落盘的 USERS（省 KV 写入）
 let memLockTs = 0;
 
 async function pushAll(env) {
@@ -1493,11 +1494,6 @@ async function pushAll(env) {
   memLockTs = Date.now();
   const myTicket = Date.now() + '_' + Math.random().toString(36).slice(2, 8);
   users._lock = { qh: latest.p, ts: Date.now(), ticket: myTicket };
-  // 新期：清掉所有用户的 _pushedLock
-  for (const k of Object.keys(users)) {
-    if (k.startsWith('_')) continue;
-    if (users[k] && users[k]._pushedLock !== latest.p) delete users[k]._pushedLock;
-  }
 
   // ★ 先算好本期预测（占锁时就能把 pending 一起写进去）
   let prePred = null;
@@ -1552,7 +1548,7 @@ async function pushAll(env) {
 
   // ④ ★ 关键：等 400ms 后重读，如果票据不是自己的 → 被别人覆盖了，退出
   try {
-    await new Promise(r => setTimeout(r, 800));    // 等 KV 同步（缩短以省时）
+    await new Promise(r => setTimeout(r, 300));    // 等 KV 同步（已缩短）
     const verify = await kvGet(env, 'USERS', 'all', {});
     const vlock = (verify && verify._lock) || {};
     if (vlock.ticket !== myTicket) return 'race-lost';
@@ -1603,10 +1599,7 @@ async function pushAll(env) {
     const u = users[k];
     // rank 优先（0 = 投票模式），其次旧的 pick
     const pick = (u.rank !== undefined && u.rank !== null) ? u.rank : (u.pick || conf.pick || 1);
-    // ★ 用 _lock.qh 判断（权威）+ lastPush 兜底，防重复
-    const alreadyPushed = (u.lastPush === latest.p)
-      || ((users._lock && users._lock.qh === latest.p) && u._pushedLock === latest.p);
-    if (alreadyPushed) continue;
+    if (u.lastPush === latest.p) continue;      // 这期已推过
     if (!preds[pick]) preds[pick] = await buildPred(env, pick);
     const pred = preds[pick];
     if (!pred) continue;
@@ -1615,19 +1608,12 @@ async function pushAll(env) {
       sent++;
       u.pending = { qh: pred.qh, kill: pred.kill, combo: pred.combo, codes: pred.codes };
       u.lastPush = latest.p;
-      u._pushedLock = latest.p;   // 内存标记（本次推送已发）
     } catch (e) { }
   }
 
-  // ★ lastPush 必须立即落盘（否则重复推送）
-  if (sent > 0 || judged > 0) {
-    // 清理内部标记再写
-    const toSave = Object.assign({}, users);
-    for (const k of Object.keys(toSave)) {
-      if (k.startsWith('_')) continue;
-      if (toSave[k]) delete toSave[k]._pushedLock;
-    }
-    try { await kvPut(env, 'USERS', 'all', toSave); } catch (e) {}
+  // ★ lastPush 立即落盘（防重复推送）—— 只在有推送时写，省 KV
+  if (sent > 0) {
+    try { await kvPut(env, 'USERS', 'all', users); } catch (e) {}
   }
   return 'judged ' + (judgedPre + judged) + ' / pushed ' + sent + (lastJudgedErr ? ' | ' + lastJudgedErr : '');
 }
@@ -1748,15 +1734,19 @@ export default {
     }
 
     if (url.pathname === '/push') {
-      // ★ 简单鉴权：防止外人刷接口消耗 KV 配额
-      // 无 k 参数 = 定时器调用（允许）；有 k 但不对 = 拒绝
       const key = url.searchParams.get('k');
       const expect = env.PUSH_KEY || 'bq2024pc28';
       if (key !== null && key !== expect) {
         return new Response('forbidden', { status: 403 });
       }
-      const n = await pushAll(env);
-      return new Response('pushed ' + n);
+      // ★ 异步推送：立即返回，让 Worker 不阻塞（防超时断连）
+      // 同时捕获异常，防止 500
+      const task = pushAll(env).then(
+        n => console.log('[push] ok ' + n),
+        e => console.log('[push] ERR ' + ((e && e.stack) ? e.stack.slice(0,500) : String(e)))
+      );
+      ctx.waitUntil(task);
+      return new Response('pushing (async)', { status: 200 });
     }
 
     if (url.pathname === '/tg' && request.method === 'POST') {
