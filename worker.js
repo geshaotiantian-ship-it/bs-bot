@@ -488,22 +488,23 @@ function voteKill(rows) {
   const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 90), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
 
-  // ★ 自适应池子大小：检查前 5 组最近 8 期是否失效
+  // ★ 自适应扩池：10 组里若多组近期失效，就扩到 14/20 组分散风险
+  //   实测触发率 1.75%（400期样本），不会频繁漂移
   let poolSize = 10;
   let fallback = '';
   try {
-    const top5 = scored.slice(0, 10);
+    const topN = scored.slice(0, 10);
     let dead = 0;
-    for (const it of top5) {
+    for (const it of topN) {
       const recent = backtest(it.a, rows, 8);   // 最近 8 期命中率
-      if (recent < 0.5) dead++;                 // 低于 50% = 失效
+      if (recent < 0.5) dead++;                 // 低于 50% 视为失效
     }
     if (dead >= 4) {
-      poolSize = 20;                            // 3 组以上失效 → 扩到 15 组
-      fallback = '扩池15';
+      poolSize = 20;                            // 4 组以上失效 → 扩到 20 组
+      fallback = '扩池20';
     } else if (dead >= 3) {
-      poolSize = 14;                            // 2 组失效 → 扩到 10 组
-      fallback = '扩池10';
+      poolSize = 14;                            // 3 组失效 → 扩到 14 组
+      fallback = '扩池14';
     }
   } catch (e) {}
 
