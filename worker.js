@@ -1465,7 +1465,6 @@ function isClosed() {
 
 // ===================== 定时推送 =====================
 let memLockQh = 0;
-let pendingSaveUsers = null;        // 待落盘的 USERS（省 KV 写入）
 let memLockTs = 0;
 
 async function pushAll(env) {
@@ -1494,6 +1493,11 @@ async function pushAll(env) {
   memLockTs = Date.now();
   const myTicket = Date.now() + '_' + Math.random().toString(36).slice(2, 8);
   users._lock = { qh: latest.p, ts: Date.now(), ticket: myTicket };
+  // 新期：清掉所有用户的 _pushedLock
+  for (const k of Object.keys(users)) {
+    if (k.startsWith('_')) continue;
+    if (users[k] && users[k]._pushedLock !== latest.p) delete users[k]._pushedLock;
+  }
 
   // ★ 先算好本期预测（占锁时就能把 pending 一起写进去）
   let prePred = null;
@@ -1599,7 +1603,10 @@ async function pushAll(env) {
     const u = users[k];
     // rank 优先（0 = 投票模式），其次旧的 pick
     const pick = (u.rank !== undefined && u.rank !== null) ? u.rank : (u.pick || conf.pick || 1);
-    if (u.lastPush === latest.p) continue;      // 这期已推过
+    // ★ 用 _lock.qh 判断（权威）+ lastPush 兜底，防重复
+    const alreadyPushed = (u.lastPush === latest.p)
+      || ((users._lock && users._lock.qh === latest.p) && u._pushedLock === latest.p);
+    if (alreadyPushed) continue;
     if (!preds[pick]) preds[pick] = await buildPred(env, pick);
     const pred = preds[pick];
     if (!pred) continue;
@@ -1608,15 +1615,19 @@ async function pushAll(env) {
       sent++;
       u.pending = { qh: pred.qh, kill: pred.kill, combo: pred.combo, codes: pred.codes };
       u.lastPush = latest.p;
+      u._pushedLock = latest.p;   // 内存标记（本次推送已发）
     } catch (e) { }
   }
 
-  // ★ pending 已在占锁时落盘；lastPush 攒到下次占锁（省一次写入）
-  if (sent > 0) {
-    pendingSaveUsers = {};
-    for (const k of targets) {
-      if (users[k]) pendingSaveUsers[k] = { lastPush: users[k].lastPush };
+  // ★ lastPush 必须立即落盘（否则重复推送）
+  if (sent > 0 || judged > 0) {
+    // 清理内部标记再写
+    const toSave = Object.assign({}, users);
+    for (const k of Object.keys(toSave)) {
+      if (k.startsWith('_')) continue;
+      if (toSave[k]) delete toSave[k]._pushedLock;
     }
+    try { await kvPut(env, 'USERS', 'all', toSave); } catch (e) {}
   }
   return 'judged ' + (judgedPre + judged) + ' / pushed ' + sent + (lastJudgedErr ? ' | ' + lastJudgedErr : '');
 }
