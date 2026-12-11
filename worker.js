@@ -484,8 +484,8 @@ function voteKill(rows) {
          + Math.round(50 * (100 - h50) / 100);
   };
   // 最新搜索最优：80 期窗口 + 前 30 组 + 线性权重（81.3% ｜ 连中 65 ｜ 连挂 3）
-  // walk-forward 最优：60 期窗口 + 前 10 组 + acc1 加权（全期 77.7% ｜ 近20期 80% ｜ 近100期 80% ｜ 连挂 3）
-  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 60), miss: missOf(a) }));
+  // walk-forward 最优：90 期窗口 + 前 10 组 + acc2 加权（全期 77.5% ｜ 近20期 90% ｜ 连中 27 ｜ 连挂 3 ｜ 杀组最大 32%）
+  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 90), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
 
   // ★ 自适应池子大小：检查前 5 组最近 8 期是否失效
@@ -511,9 +511,9 @@ function voteKill(rows) {
   if (!pool.length) pool = TOP100.slice(0, poolSize).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
-    const hits = Math.max(item.h * 60, 1);          // 60 期命中数
+    const hits = Math.max(item.h * 90, 1);          // 90 期命中数
     const acc = (item.a.acc || 90) / 100;
-    tally[A4[ex]] += hits * acc;                    // acc1: 命中 × 准确率
+    tally[A4[ex]] += hits * hits * acc;             // acc2: 命中² × 准确率
   }
   if (fallback) voteKill._fallback = fallback;      // 记录降级状态
   else voteKill._fallback = '';
@@ -834,7 +834,7 @@ async function handle(env, msg) {
       pending: keepPending || { qh: predV.qh, kill: predV.kill, combo: predV.combo, codes: predV.codes }
     });
     await kvPut(env, 'USERS', 'all', users);
-    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 60 期最优的 10 组」投票出结果。\n想换回单组：/top8 点数字。');
+    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 90 期最优的 10 组」投票出结果。\n想换回单组：/top8 点数字。');
     return;
   }
 
