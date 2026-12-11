@@ -1469,6 +1469,20 @@ let pendingSaveUsers = null;        // 待落盘的 USERS（省 KV 写入）
 let memLockTs = 0;
 
 async function pushAll(env) {
+  const T0 = Date.now();
+  const LOG = (msg) => { try { console.log('[push] ' + msg); } catch(e){} };
+  try {
+    return await pushAllInner(env, T0, LOG);
+  } catch (e) {
+    const err = (e && e.stack) ? e.stack.slice(0, 400) : String(e).slice(0, 400);
+    LOG('ERR ' + err);
+    // 记录错误到 KV，方便查
+    try { await env.CONF.put('lastErr', JSON.stringify({ t: Date.now(), err })); } catch(_) {}
+    return 'error: ' + err.slice(0, 100);
+  }
+}
+
+async function pushAllInner(env, T0, LOG) {
   if (isClosed()) return 'closed';
 
 
