@@ -865,13 +865,10 @@ async function handle(env, msg) {
     }
 
     lines.push('');
-    lines.push('━━ 各类连中 ━━');
-    const cs = st.combo_streak || 0;
-    const ss = st.special_streak || 0;
-    const gs = st.single_streak || 0;
-    lines.push(`双组连中：${cs} 期（最佳 ${st.combo_max || 0}）`);
-    lines.push(`特码连中：${ss} 期（最佳 ${st.special_max || 0}）`);
-    lines.push(`单挑连中：${gs} 期（最佳 ${st.single_max || 0}）`);
+    lines.push('━━ 当前连中 ━━');
+    lines.push(`特码连续：${st.special_streak || 0} 期`);
+    lines.push(`双组连续：${st.combo_streak || 0} 期`);
+    lines.push(`单挑连续：${st.single_streak || 0} 期`);
 
     lines.push('');
     lines.push(`历史最佳：杀组连中 ${st.max_streak || 0} 期 ｜ 连挂 ${st.max_miss || 0} 期`);
