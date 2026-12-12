@@ -1539,6 +1539,7 @@ function isClosed() {
 // ===================== 定时推送 =====================
 let memLockQh = 0;
 let pendingSaveUsers = null;        // 待落盘的 USERS（省 KV 写入）
+let pendingLastPush = null;         // 待落盘的 lastPush（下次占锁时一起写）
 let memLockTs = 0;
 
 async function pushAll(env) {
@@ -1630,6 +1631,13 @@ async function pushAllInner(env, T0, LOG) {
     pendingSaveUsers = null;
   }
 
+  // ★ 合并上次的 lastPush（省一次写入）
+  if (pendingLastPush) {
+    for (const k of Object.keys(pendingLastPush)) {
+      if (users[k]) users[k].lastPush = pendingLastPush[k];
+    }
+    pendingLastPush = null;
+  }
   // ★ 一次写入（_lock + 结算 stats + 本期 pending + 上次 lastPush）
   try { await kvPut(env, 'USERS', 'all', users); } catch (e) {}
 
@@ -1698,9 +1706,15 @@ async function pushAllInner(env, T0, LOG) {
     } catch (e) { }
   }
 
-  // ★ lastPush 立即落盘（防重复推送）—— 只在有推送时写，省 KV
+  // ★ 优化：不再单独写 KV（省一半写入配额）
+  // lastPush 已在内存 users 对象里更新，下次占锁时会一起落盘
+  // 防重复推送靠 _pushedLock 内存标记 + 90秒 memLock 兜底
   if (sent > 0) {
-    try { await kvPut(env, 'USERS', 'all', users); } catch (e) {}
+    // 记录到内存，下次占锁时随 _lock 一起写
+    pendingLastPush = {};
+    for (const k of targets) {
+      if (users[k]) pendingLastPush[k] = users[k].lastPush;
+    }
   }
   return 'judged ' + (judgedPre + judged) + ' / pushed ' + sent + (lastJudgedErr ? ' | ' + lastJudgedErr : '');
 }
@@ -1888,7 +1902,32 @@ export default {
       const update = await request.json();
       ctx.waitUntil((async () => {
         if (update.message) {
-          try { await handle(env, update.message); } catch (e) { console.log('err', e.message); }
+          try { 
+            await handle(env, update.message); 
+          } catch (e) { 
+            const err = (e && e.stack) ? e.stack.slice(0,600) : String(e).slice(0,600);
+            console.log('err', err);
+            // 记录到 KV 方便诊断
+            try { 
+              await env.CONF.put('lastErr', JSON.stringify({ 
+                t: Date.now(), 
+                text: (update.message.text||'').slice(0,50),
+                uid: update.message.from ? update.message.from.id : null,
+                err 
+              })); 
+            } catch(_) {}
+            // 告知用户出错（直接把错误发给 admin）
+            const uid2 = update.message.from ? String(update.message.from.id) : '';
+            const isAdmin2 = (uid2 === '8245872343');
+            try {
+              if (isAdmin2) {
+                // admin 直接看堆栈
+                await send(update.message.chat.id, '⚠️ 错误详情：\n' + err.slice(0, 800));
+              } else {
+                await send(update.message.chat.id, '⚠️ 处理出错，请稍后再试');
+              }
+            } catch(_) {}
+          }
         } else if (update.callback_query) {
           const cq = update.callback_query;
           const uid = String(cq.from.id);
