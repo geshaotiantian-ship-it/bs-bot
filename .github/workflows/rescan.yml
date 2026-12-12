@@ -29,4 +29,4 @@ jobs:
           CF_TOKEN: ${{ secrets.CF_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CF_ACCOUNT }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          AUTO_DEPLOY: '1'
+          AUTO_DEPLOY: '0'   # 关闭自动部署，参数由人工验证后部署
