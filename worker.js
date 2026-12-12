@@ -647,13 +647,23 @@ function formatText(pred, stats, tag) {
     ...(pred.votePct ? (() => {
       const arr = A4.map(k => [k, pred.votePct[k] || 0]).sort((a, b) => b[1] - a[1]);
       const top = arr[0][1];
-      const strong = top >= 40;   // 集中度 ≥40%
+      // ★ 把握等级：必须考虑「与第二名的差距」
+      // 集中度再高，如果第二名追平（平票），也是分歧大
+      const sorted = A4.map(k => pred.votePct[k]).sort((a,b) => b-a);
+      const gap = sorted[0] - sorted[1];       // 与第二名的差距
+      const tie = gap <= 3;                    // 差 ≤3 点 = 实质平票
+
       let hint;
-      if (strong) {
-        hint = '★ 强推（历史命中 78.9%）';
-      } else if (top >= 32) {
+      if (tie && top >= 40) {
+        // 高集中度但平票（如 50/50）→ 分歧大，不能强推
+        hint = '🟡 平票分歧，谨慎跟随';
+      } else if (tie) {
+        hint = '🟡 平票，把握一般';
+      } else if (top >= 45 && gap >= 15) {
+        hint = '★ 强推（高集中度 + 明显领先）';
+      } else if (top >= 38 && gap >= 10) {
         hint = '🟢 把握较大，可正常跟';
-      } else if (top >= 27) {
+      } else if (top >= 32) {
         hint = '🟡 把握一般';
       } else {
         hint = '⚠️ 低把握，建议观望或轻仓';
