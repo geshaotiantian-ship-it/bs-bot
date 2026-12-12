@@ -814,7 +814,8 @@ async function handle(env, msg) {
     users[uid] = Object.assign({}, me || {}, {
       pending: keepP0 || { qh: pred0.qh, kill: pred0.kill, combo: pred0.combo, codes: pred0.codes }
     });
-    await kvPut(env, 'USERS', 'all', users);
+    // ★ 预测已发出，KV 写失败不影响用户使用（配额问题）
+    try { await kvPut(env, 'USERS', 'all', users); } catch (e) { console.log('now kvPut fail:', e.message); }
     return;
   }
 
@@ -1339,8 +1340,20 @@ async function handle(env, msg) {
       pending: pred ? { qh: pred.qh, kill: pred.kill, combo: pred.combo, codes: pred.codes } : (mine.pending || null),
       lastPush: pred ? pred.qh - 1 : mine.lastPush
     });
-    await kvPut(env, 'USERS', 'all', users);
-    await send(cid, '▶️ 已开始报数，每期开奖后自动推送。\n发送 /tingzhi 可随时停止。');
+    // ★ 先发预测（用户体验优先），KV 写失败也要发
+    let bsOk = true;
+    try { 
+      await kvPut(env, 'USERS', 'all', users); 
+    } catch (e) { 
+      bsOk = false;
+      console.log('baoshu kvPut fail:', e.message);
+    }
+    if (!bsOk) {
+      // KV 写失败：告诉用户"自动推送可能不稳定，但本期预测给你"
+      await send(cid, '⚠️ 服务器繁忙，自动推送可能延迟\n本期预测如下：');
+    } else {
+      await send(cid, '▶️ 已开始报数，每期开奖后自动推送。\n发送 /tingzhi 可随时停止。');
+    }
     if (pred) {
       const st = (users[uid].stats) || {};
       await send(cid, formatText(pred, st));
