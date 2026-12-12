@@ -843,16 +843,49 @@ async function handle(env, msg) {
     const st = (me && me.stats) || {};
     const cur = st.streak || 0;
     const curMiss = st.miss_streak || 0;
-    const lines = [
-      '🔥 当前状态',
-      '',
-      cur > 0 ? `连中：${cur} 期` : (curMiss > 0 ? `连挂：${curMiss} 期` : '还没有记录'),
-      '',
-      `历史最佳：连中 ${st.max_streak || 0} 期 ｜ 连挂 ${st.max_miss || 0} 期`,
-      `累计：共 ${st.total || 0} 期 ｜ 中 ${st.hit || 0} ｜ 挂 ${st.miss || 0}`,
-      '',
-      `特码中 ${st.special || 0} ｜ 双组中 ${st.combo || 0} ｜ 单挑中 ${st.single || 0}`
-    ];
+
+    // 取当期预测（用于显示杀组/双组/特码）
+    let curPred = null;
+    try { curPred = await buildPred(env, 0); } catch (e) {}
+
+    const lines = ['🔥 当前状态', ''];
+
+    // 当前连中/连挂
+    if (cur > 0) lines.push(`杀组连中：${cur} 期`);
+    else if (curMiss > 0) lines.push(`杀组连挂：${curMiss} 期`);
+    else lines.push('还没有记录');
+
+    // 本期预测内容
+    if (curPred) {
+      lines.push('');
+      lines.push(`本期 ${curPred.qh} 期`);
+      lines.push(`❌ 杀组：${curPred.kill}`);
+      lines.push(`✅ 双组：${curPred.combo.join(' ')}`);
+      lines.push(`🎰 特码：${curPred.nums.join(' ')}`);
+    }
+
+    lines.push('');
+    lines.push('━━ 各类连中 ━━');
+    const cs = st.combo_streak || 0;
+    const ss = st.special_streak || 0;
+    const gs = st.single_streak || 0;
+    lines.push(`双组连中：${cs} 期（最佳 ${st.combo_max || 0}）`);
+    lines.push(`特码连中：${ss} 期（最佳 ${st.special_max || 0}）`);
+    lines.push(`单挑连中：${gs} 期（最佳 ${st.single_max || 0}）`);
+
+    lines.push('');
+    lines.push(`历史最佳：杀组连中 ${st.max_streak || 0} 期 ｜ 连挂 ${st.max_miss || 0} 期`);
+    lines.push(`累计：共 ${st.total || 0} 期 ｜ 中 ${st.hit || 0} ｜ 挂 ${st.miss || 0}`);
+
+    // 命中率
+    const t = st.total || 0;
+    if (t > 0) {
+      lines.push(`胜率：${((st.hit || 0) / t * 100).toFixed(1)}%`);
+    }
+
+    lines.push('');
+    lines.push(`特码中 ${st.special || 0} ｜ 双组中 ${st.combo || 0} ｜ 单挑中 ${st.single || 0}`);
+
     await send(cid, lines.join('\n'));
     return;
   }
@@ -1430,23 +1463,46 @@ function judge(pending, actSum) {
 
 function updateStats(st, kind) {
   st.total = (st.total || 0) + 1;
+
+  // 杀组连中/连挂（主）
   if (kind === 'miss') {
     st.miss = (st.miss || 0) + 1;
     st.miss_streak = (st.miss_streak || 0) + 1;
     st.streak = 0;
     st.max_miss = Math.max(st.max_miss || 0, st.miss_streak);
+    // 双组/特码/单挑 也挂
+    st.combo_streak = 0;
+    st.special_streak = 0;
+    st.single_streak = 0;
   } else {
     st.hit = (st.hit || 0) + 1;
     st.streak = (st.streak || 0) + 1;
     st.miss_streak = 0;
     st.max_streak = Math.max(st.max_streak || 0, st.streak);
+
     if (kind === 'special') {
       st.special = (st.special || 0) + 1;
       st.combo = (st.combo || 0) + 1;      // 特码属于双组，双组也 +1
+      // 特码连中
+      st.special_streak = (st.special_streak || 0) + 1;
+      st.special_max = Math.max(st.special_max || 0, st.special_streak);
+      // 双组连中
+      st.combo_streak = (st.combo_streak || 0) + 1;
+      st.combo_max = Math.max(st.combo_max || 0, st.combo_streak);
+      // 单挑中断
+      st.single_streak = 0;
     } else if (kind === 'combo') {
       st.combo = (st.combo || 0) + 1;
+      st.combo_streak = (st.combo_streak || 0) + 1;
+      st.combo_max = Math.max(st.combo_max || 0, st.combo_streak);
+      st.special_streak = 0;
+      st.single_streak = 0;
     } else {
       st.single = (st.single || 0) + 1;
+      st.single_streak = (st.single_streak || 0) + 1;
+      st.single_max = Math.max(st.single_max || 0, st.single_streak);
+      st.combo_streak = 0;
+      st.special_streak = 0;
     }
   }
   return st;
