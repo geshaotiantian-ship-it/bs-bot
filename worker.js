@@ -416,7 +416,7 @@ async function fetchRows(limit) {
         const p = String(x.pc28 || '').split('+').map(Number);
         if (p.length !== 3 || isNaN(p[0])) return null;
         const s = (x.he === undefined || x.he === null) ? p[0] + p[1] + p[2] : Number(x.he);
-        return { p: Number(x.qh), a: p[0], b: p[1], c: p[2], s };
+        return { p: Number(x.qh), a: p[0], b: p[1], c: p[2], s, ab: p[0] + p[1] };
       }).filter(Boolean)
     },
     {
@@ -425,7 +425,7 @@ async function fetchRows(limit) {
         const p = String(x.number || '').split('+').map(Number);
         if (p.length !== 3 || isNaN(p[0])) return null;
         const s = Number(x.num);
-        return { p: Number(x.nbr), a: p[0], b: p[1], c: p[2], s: isNaN(s) ? p[0]+p[1]+p[2] : s };
+        return { p: Number(x.nbr), a: p[0], b: p[1], c: p[2], s: isNaN(s) ? p[0]+p[1]+p[2] : s, ab: p[0] + p[1] };
       }).filter(Boolean)
     },
     {
@@ -434,7 +434,7 @@ async function fetchRows(limit) {
         const p = Array.isArray(x.parts) ? x.parts : String(x.number || '').split('+').map(Number);
         if (p.length !== 3 || isNaN(p[0])) return null;
         const s = Number(x.sum !== undefined ? x.sum : x.num);
-        return { p: Number(x.nbr || x.issue), a: p[0], b: p[1], c: p[2], s: isNaN(s) ? p[0]+p[1]+p[2] : s };
+        return { p: Number(x.nbr || x.issue), a: p[0], b: p[1], c: p[2], s: isNaN(s) ? p[0]+p[1]+p[2] : s, ab: p[0] + p[1] };
       }).filter(Boolean)
     }
   ];
@@ -489,13 +489,13 @@ function voteKill(rows) {
          + Math.round(50 * (100 - h50) / 100);
   };
   // 最新搜索最优：80 期窗口 + 前 30 组 + 线性权重（81.3% ｜ 连中 65 ｜ 连挂 3）
-  // 10000 组最优：200 期窗口 + 前 25 组 + hi7 加权（全期 81.0% ｜ 近20期 95% ｜ 连中 30 ｜ 连挂 2）
-  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 200), miss: missOf(a) }));
+  // 20000 组搜索最优（按样本外排序）：140 期窗口 + 前 6 组 + h1l1（全期 82.0% ｜ 样本外 84.8% ｜ 近50期 90% ｜ 连中 27 ｜ 连挂 2）
+  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 140), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
 
   // ★ 自适应扩池：10 组里若多组近期失效，就扩到 14/20 组分散风险
   //   实测触发率 1.75%（400期样本），不会频繁漂移
-  let poolSize = 25;
+  let poolSize = 6;
   let fallback = '';
   try {
     const topN = scored.slice(0, 10);
@@ -513,12 +513,13 @@ function voteKill(rows) {
     }
   } catch (e) {}
 
-  let pool = scored.slice(0, Math.max(poolSize, 25));
+  let pool = scored.slice(0, Math.max(poolSize, 6));
   if (!pool.length) pool = TOP100.slice(0, poolSize).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
-    const hits = Math.max(item.h * 200, 1);          // 200 期命中数
-    tally[A4[ex]] += hits ** 7;                     // hi7: 七次方加权
+    const hits = Math.max(item.h * 140, 1);         // 140 期命中数
+    const ln = 1 / (1 + item.miss);                  // 挂数惩罚
+    tally[A4[ex]] += hits * ln;                      // h1l1: 命中 × 1/(1+挂)
   }
   if (fallback) voteKill._fallback = fallback;      // 记录降级状态
   else voteKill._fallback = '';
@@ -839,7 +840,7 @@ async function handle(env, msg) {
       pending: keepPending || { qh: predV.qh, kill: predV.kill, combo: predV.combo, codes: predV.codes }
     });
     await kvPut(env, 'USERS', 'all', users);
-    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 200 期最优的 25 组」投票出结果。\n想换回单组：/top8 点数字。');
+    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 140 期最优的 6 组」投票出结果。\n想换回单组：/top8 点数字。');
     return;
   }
 
