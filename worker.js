@@ -365,17 +365,12 @@ async function loadKV(env, key, def) {
 }
 
 async function kvGet(env, ns, key, def) {
+  // 直接读，不加任何选项（cacheTtl 会导致部分环境抛异常）
   try {
-    // key='all' 是用户数据（含战绩），必须实时，禁用 KV 缓存
-    const opts = (key === 'all') ? { cacheTtl: 0 } : {};
-    const v = await env[ns].get(key, opts);
+    const v = await env[ns].get(key);
     return v ? JSON.parse(v) : def;
   } catch (e) {
-    // cacheTtl 不支持时退回普通读
-    try {
-      const v2 = await env[ns].get(key);
-      return v2 ? JSON.parse(v2) : def;
-    } catch (e2) { return def; }
+    return def;
   }
 }
 
@@ -1854,8 +1849,8 @@ export default {
       // 诊断：返回实际运行的配置
       const info = {
         poolSize: poolSize_global,
-        window: 170,
-        weight: 'hi8',
+        window: 'dynamic',      // 实际窗口在 voteKill 里，这里仅标记
+        weight: 'dynamic',
         params: TOP100.length,
         hasAb: typeof TOP100[0] === 'object' && 'ab' in (fetchRows.cachedRows ? fetchRows.cachedRows[0] : {}),
         codeHash: (() => {
