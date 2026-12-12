@@ -491,8 +491,8 @@ function voteKill(rows) {
          + Math.round(50 * (100 - h50) / 100);
   };
   // 三指标搜索胜率最高：180 期窗口 + 前 15 组 + 等权（胜率 82.6% ｜ 连中 24 期 ｜ 连挂 2 期）
-  // 最优：140 期窗口 + 前 7 组 + h1l1（单数防平票；平票率4.0% 胜率82.3%）（全期 82.0% ｜ 样本外 84.8% ｜ 近50期 90% ｜ 连中 27 ｜ 连挂 2）
-  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 180), miss: missOf(a) }));
+  // 10 万组搜索最优：170 期窗口 + 前 15 组 + hi8（全期 83.1% ｜ 近20 90% ｜ 近50 86% ｜ 连挂 2）
+  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 170), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
 
   // ★ 自适应扩池：10 组里若多组近期失效，就扩到 14/20 组分散风险
@@ -519,7 +519,10 @@ function voteKill(rows) {
   if (!pool.length) pool = TOP100.slice(0, poolSize).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
-    tally[A4[ex]] += 1;                              // eq: 等权投票
+    const hits = Math.max(item.h * 170, 1);        // 170 期命中数
+    let h8 = hits;
+    for (let k = 0; k < 7; k++) h8 *= hits;         // hi8: 八次方
+    tally[A4[ex]] += h8;
   }
   if (fallback) voteKill._fallback = fallback;      // 记录降级状态
   else voteKill._fallback = '';
@@ -850,7 +853,7 @@ async function handle(env, msg) {
       pending: keepPending || { qh: predV.qh, kill: predV.kill, combo: predV.combo, codes: predV.codes }
     });
     await kvPut(env, 'USERS', 'all', users);
-    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 180 期最优的 15 组」投票出结果。\n想换回单组：/top8 点数字。');
+    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 170 期最优的 15 组」投票出结果。\n想换回单组：/top8 点数字。');
     return;
   }
 
