@@ -476,6 +476,7 @@ async function algoByRank(env, rank) {
 }
 
 // 100 组加权投票 → 综合杀组
+let poolSize_global = 0;
 function voteKill(rows) {
   if (!rows || rows.length < 2) return { kill: '大单', pct: {'小双':25,'小单':25,'大双':25,'大单':25}, poolSize: 0, tie: false, topVotes: 0 };
   const last = rows[rows.length - 1];
@@ -515,6 +516,7 @@ function voteKill(rows) {
     }
   } catch (e) {}
 
+  poolSize_global = poolSize;
   let pool = scored.slice(0, Math.max(poolSize, 15));
   if (!pool.length) pool = TOP100.slice(0, poolSize).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
@@ -550,7 +552,7 @@ function voteKill(rows) {
   const topVotes = Math.max.apply(null, Object.values(tally));
   const sorted = Object.entries(tally).sort((a, b) => b[1] - a[1]);
   const tie = sorted.length > 1 && Math.abs(sorted[0][1] - sorted[1][1]) < total * 0.005;
-  return { kill: best, pct, poolSize: pool.length, tie, topVotes };
+  return { kill: best, pct, poolSize: pool.length, tie, topVotes, scored: scored.slice(0,10), rowsLen: rows.length, lastP: last.p };
 }
 
 async function buildPred(env, rank) {
@@ -1715,6 +1717,10 @@ export default {
     }
 
     if (url.pathname === '/debug') {
+      // 鉴权：防止外人消耗 KV 配额
+      const k = url.searchParams.get('k');
+      const expect = env.PUSH_KEY || 'bq2024pc28';
+      if (k !== expect) return new Response('forbidden', { status: 403 });
       const out = { topN: TOP100.length };
       // 参数健康度自检
       try {
@@ -1818,6 +1824,50 @@ export default {
       }
     }
 
+    if (url.pathname === '/vk') {
+      const k2 = url.searchParams.get('k');
+      const expect2 = env.PUSH_KEY || 'bq2024pc28';
+      if (k2 !== expect2) return new Response('forbidden', { status: 403 });
+      // 诊断：直接跑 voteKill 看结果
+      try {
+        const rows = await fetchRows(500);
+        const v = voteKill(rows);
+        const info = {
+          rows: rows.length,
+          first: rows[0] ? rows[0].p : null,
+          last: rows[rows.length-1] ? rows[rows.length-1].p : null,
+          hasAb: rows[0] ? (rows[0].ab !== undefined) : false,
+          kill: v.kill,
+          poolSize: v.poolSize,
+          pct: v.pct,
+          top5: (v.scored || []).slice(0,5).map(x=>({h:x.h, miss:x.miss}))
+        };
+        return new Response(JSON.stringify(info, null, 2), { headers: { 'Content-Type': 'application/json' } });
+      } catch (e) {
+        return new Response('ERR: ' + (e.stack || e).toString().slice(0,800), { status: 200 });
+      }
+    }
+    if (url.pathname === '/ver') {
+      const k3 = url.searchParams.get('k');
+      const expect3 = env.PUSH_KEY || 'bq2024pc28';
+      if (k3 !== expect3) return new Response('forbidden', { status: 403 });
+      // 诊断：返回实际运行的配置
+      const info = {
+        poolSize: poolSize_global,
+        window: 170,
+        weight: 'hi8',
+        params: TOP100.length,
+        hasAb: typeof TOP100[0] === 'object' && 'ab' in (fetchRows.cachedRows ? fetchRows.cachedRows[0] : {}),
+        codeHash: (() => {
+          let h = 0;
+          const fn = backtest.toString() + exclPair.toString();
+          for (let i = 0; i < fn.length; i++) { h = ((h << 5) - h + fn.charCodeAt(i)) | 0; }
+          return h;
+        })(),
+        version: '170/15/hi8'
+      };
+      return new Response(JSON.stringify(info, null, 2), { headers: { 'Content-Type': 'application/json' } });
+    }
     if (url.pathname === '/push') {
       const key = url.searchParams.get('k');
       const expect = env.PUSH_KEY || 'bq2024pc28';
