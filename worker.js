@@ -365,12 +365,17 @@ async function loadKV(env, key, def) {
 }
 
 async function kvGet(env, ns, key, def) {
-  // 直接读，不加任何选项（cacheTtl 会导致部分环境抛异常）
   try {
-    const v = await env[ns].get(key);
+    // key='all' 是用户数据（含战绩），必须实时，禁用 KV 缓存
+    const opts = (key === 'all') ? { cacheTtl: 0 } : {};
+    const v = await env[ns].get(key, opts);
     return v ? JSON.parse(v) : def;
   } catch (e) {
-    return def;
+    // cacheTtl 不支持时退回普通读
+    try {
+      const v2 = await env[ns].get(key);
+      return v2 ? JSON.parse(v2) : def;
+    } catch (e2) { return def; }
   }
 }
 
