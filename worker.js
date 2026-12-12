@@ -490,14 +490,14 @@ function voteKill(rows) {
          + Math.round(27 * (100 - h27) / 100)
          + Math.round(50 * (100 - h50) / 100);
   };
-  // 最新搜索最优：80 期窗口 + 前 30 组 + 线性权重（81.3% ｜ 连中 65 ｜ 连挂 3）
+  // 三指标搜索胜率最高：180 期窗口 + 前 15 组 + 等权（胜率 82.6% ｜ 连中 24 期 ｜ 连挂 2 期）
   // 最优：140 期窗口 + 前 7 组 + h1l1（单数防平票；平票率4.0% 胜率82.3%）（全期 82.0% ｜ 样本外 84.8% ｜ 近50期 90% ｜ 连中 27 ｜ 连挂 2）
-  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 140), miss: missOf(a) }));
+  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 180), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
 
   // ★ 自适应扩池：10 组里若多组近期失效，就扩到 14/20 组分散风险
   //   实测触发率 1.75%（400期样本），不会频繁漂移
-  let poolSize = 7;
+  let poolSize = 15;
   let fallback = '';
   try {
     const topN = scored.slice(0, 10);
@@ -515,13 +515,11 @@ function voteKill(rows) {
     }
   } catch (e) {}
 
-  let pool = scored.slice(0, Math.max(poolSize, 7));
+  let pool = scored.slice(0, Math.max(poolSize, 15));
   if (!pool.length) pool = TOP100.slice(0, poolSize).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
-    const hits = Math.max(item.h * 140, 1);         // 140 期命中数
-    const ln = 1 / (1 + item.miss);                  // 挂数惩罚
-    tally[A4[ex]] += hits * ln;                      // h1l1: 命中 × 1/(1+挂)
+    tally[A4[ex]] += 1;                              // eq: 等权投票
   }
   if (fallback) voteKill._fallback = fallback;      // 记录降级状态
   else voteKill._fallback = '';
@@ -649,26 +647,26 @@ function formatText(pred, stats, tag) {
     ...(pred.votePct ? (() => {
       const arr = A4.map(k => [k, pred.votePct[k] || 0]).sort((a, b) => b[1] - a[1]);
       const top = arr[0][1];
-      // ★ 把握等级：必须考虑「与第二名的差距」
-      // 集中度再高，如果第二名追平（平票），也是分歧大
+      // ★ 把握等级（稳字优先）
+      // 三个条件都要看：集中度、领先幅度、是否平票
       const sorted = A4.map(k => pred.votePct[k]).sort((a,b) => b-a);
-      const gap = sorted[0] - sorted[1];       // 与第二名的差距
-      const tie = gap <= 3;                    // 差 ≤3 点 = 实质平票
+      const gap = sorted[0] - sorted[1];
+      const tie = gap <= 2;           // 差 ≤2 点 = 实质平票（收紧）
 
       let hint;
-      if (tie && top >= 40) {
-        // 高集中度但平票（如 50/50）→ 分歧大，不能强推
-        hint = '🟡 平票分歧，谨慎跟随';
-      } else if (tie) {
-        hint = '🟡 平票，把握一般';
-      } else if (top >= 45 && gap >= 15) {
-        hint = '★ 强推（高集中度 + 明显领先）';
-      } else if (top >= 38 && gap >= 10) {
+      if (tie) {
+        // 平票 = 分歧，无论集中度多高都不能强推
+        hint = '🟡 平票分歧，建议轻仓';
+      } else if (top >= 50 && gap >= 20) {
+        hint = '★★ 极强推（高度一致）';
+      } else if (top >= 42 && gap >= 12) {
+        hint = '★ 强推';
+      } else if (top >= 35 && gap >= 7) {
         hint = '🟢 把握较大，可正常跟';
-      } else if (top >= 32) {
+      } else if (top >= 30) {
         hint = '🟡 把握一般';
       } else {
-        hint = '⚠️ 低把握，建议观望或轻仓';
+        hint = '⚠️ 低把握，建议观望';
       }
       return ['', `🗳 ${pred.votePool || ''}组投票：${A4.map(k => k + ' ' + pred.votePct[k] + '%').join(' ｜ ')}`, hint];
     })() : []),
@@ -852,7 +850,7 @@ async function handle(env, msg) {
       pending: keepPending || { qh: predV.qh, kill: predV.kill, combo: predV.combo, codes: predV.codes }
     });
     await kvPut(env, 'USERS', 'all', users);
-    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 140 期最优的 7 组」投票出结果。\n想换回单组：/top8 点数字。');
+    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 180 期最优的 15 组」投票出结果。\n想换回单组：/top8 点数字。');
     return;
   }
 
