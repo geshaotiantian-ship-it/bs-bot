@@ -340,17 +340,51 @@ function codesFor(kill, last) {
 }
 
 // ===================== TG API =====================
-async function tg(method, params) {
-  const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params)
-  });
-  return r.json();
+async function tg(method, params, retry = 2) {
+  // ★ 安全版：超时 + 重试 + 错误捕获（不会抛异常）
+  for (let i = 0; i <= retry; i++) {
+    try {
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 12000);   // 12 秒超时
+      const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+        signal: ctrl.signal
+      });
+      clearTimeout(tid);
+      const j = await r.json();
+      // 429 限流：等 Retry-After 后重试
+      if (j.error_code === 429 && i < retry) {
+        const wait = (j.parameters && j.parameters.retry_after) || 2;
+        await new Promise(res => setTimeout(res, wait * 1000));
+        continue;
+      }
+      return j;
+    } catch (e) {
+      if (i === retry) {
+        console.log('tg fatal', method, e.message);
+        return { ok: false, error: e.message };
+      }
+      await new Promise(res => setTimeout(res, 800 * (i + 1)));  // 退避重试
+    }
+  }
+  return { ok: false, error: 'exhausted' };
 }
 
-const send = (chat_id, text, markup) =>
-  tg('sendMessage', markup ? { chat_id, text, reply_markup: markup } : { chat_id, text, disable_web_page_preview: true });
+const send = async (chat_id, text, markup) => {
+  // ★ 永不抛异常（失败返回 ok:false）
+  try {
+    if (!chat_id || !text) return { ok: false, error: 'empty' };
+    const t = String(text).slice(0, 4000);   // Telegram 限制 4096
+    return await tg('sendMessage',
+      markup ? { chat_id, text: t, reply_markup: markup, disable_web_page_preview: true }
+             : { chat_id, text: t, disable_web_page_preview: true });
+  } catch (e) {
+    console.log('send fatal', e.message);
+    return { ok: false, error: e.message };
+  }
+};
 
 // 发 HTML 消息（支持 tg:// 可点击链接）
 const sendHTML = (chat_id, html) =>
@@ -443,7 +477,14 @@ async function fetchRows(limit) {
 
   for (const src of sources) {
     try {
-      const r = await fetch(src.url + '&_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 15000);   // ★ 15 秒超时
+      let r;
+      try {
+        r = await fetch(src.url + '&_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: ctrl.signal });
+      } finally {
+        clearTimeout(tid);
+      }
       if (!r.ok) continue;
       const txt = await r.text();
       if (!txt.trim().startsWith('{') && !txt.trim().startsWith('[')) continue;  // 502 HTML 页
@@ -697,13 +738,21 @@ async function buildReport(env, uid) {
 
 // ===================== 命令 =====================
 async function handle(env, msg) {
+  // ★ 命令别名规范化（合并 40 → 20，减少分支）
+  const ALIAS = {
+    '/lianzhong':'/lz', '/cz':'/reset', '/qz':'/vote',
+    '/hua':'/say', '/话':'/say', '/说':'/say', '/bc':'/say',
+    '/遗漏':'/yl', '/看漏':'/yl',
+    '/龙虎':'/zl', '/今日':'/tj'
+  };
   const text = (msg.text || '').trim();
   const cid = msg.chat.id;
   const uid = String(msg.from.id);
   if (!text.startsWith('/')) return;
 
   const parts = text.split(/\s+/);
-  const cmd = parts[0].toLowerCase().split('@')[0];
+  const rawCmd = parts[0].toLowerCase().split('@')[0];
+  const cmd = ALIAS[rawCmd] || rawCmd;   // ★ 别名规范化
   const args = parts.slice(1);
   const isAdmin = isAdminId(uid);
 
@@ -754,7 +803,7 @@ async function handle(env, msg) {
 
   if (cmd === '/code') {
     if (!args.length) { await send(cid, '用法：/code 你的卡密'); return; }
-    const code = args[0].trim().toUpperCase();
+    const code = (args[0] || '').trim().toUpperCase();
     const cards = await kvGet(env, 'CARDS', 'all', {});
     const c = cards[code];
     if (!c) { await send(cid, '❌ 卡密不存在'); return; }
@@ -771,7 +820,12 @@ async function handle(env, msg) {
 
     c.used_by = uid; c.used_at = today();
     cards[code] = c;
-    users[uid] = { expire: exp, code, name: msg.from.first_name || '' };
+    // ★ 关键修复：保留原有字段（stats/pending/reporting 不能丢）
+    users[uid] = Object.assign({}, me || {}, {
+      expire: exp,
+      code,
+      name: msg.from.first_name || ''
+    });
     await kvPut(env, 'CARDS', 'all', cards);
     await kvPut(env, 'USERS', 'all', users);
     const expBj = new Date(new Date(exp).getTime() + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
@@ -816,11 +870,11 @@ async function handle(env, msg) {
     return;
   }
 
-  if (cmd === '/reset' || cmd === '/cz') {
+  if (cmd === '/reset') {
     // 任何人都能重置自己（不需要是付费用户）
     // 管理员带参数可重置别人
     if (isAdmin && args.length > 0) {
-      const target = args[0].trim();
+      const target = (args[0] || '').trim();
       const tu = users[target];
       if (!tu) { await send(cid, '该 ID 不存在'); return; }
       tu.stats = {};
@@ -836,7 +890,7 @@ async function handle(env, msg) {
     return;
   }
 
-  if (cmd === '/vote' || cmd === '/qz') {
+  if (cmd === '/vote') {
     if (!active) { await send(cid, `❌ 未激活或已过期\n购买卡密联系 ${CONTACT}`); return; }
     await send(cid, '⏳ 权重扫描中…');
 
@@ -857,7 +911,7 @@ async function handle(env, msg) {
     return;
   }
 
-  if (cmd === '/lz' || cmd === '/lianzhong') {
+  if (cmd === '/lz') {
     const st = (me && me.stats) || {};
     const cur = st.streak || 0;
     const curMiss = st.miss_streak || 0;
@@ -952,7 +1006,7 @@ async function handle(env, msg) {
   }
 
   // ===== 龙虎循环 =====
-  if (cmd === '/zl' || cmd === '/龙虎') {
+  if (cmd === '/zl') {
     try {
       const r = await fetch('https://jnd28.pw/api/zl?_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
       const j = await r.json();
@@ -970,7 +1024,7 @@ async function handle(env, msg) {
   }
 
   // ===== 今日统计 =====
-  if (cmd === '/tj' || cmd === '/今日') {
+  if (cmd === '/tj') {
     try {
       const r = await fetch('https://jnd28.pw/api/tj?_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
       const j = await r.json();
@@ -1270,7 +1324,7 @@ async function handle(env, msg) {
       await send(cid, '用法：/shangci TG数字ID 天数\n例：/shangci 8245872343 30');
       return;
     }
-    const target = args[0].trim();
+    const target = (args[0] || '').trim();
     const days = parseInt(args[1], 10);
     if (!target || isNaN(days) || days <= 0) {
       await send(cid, 'ID 或天数不对。例：/shangci 8245872343 30');
@@ -1420,7 +1474,7 @@ async function handle(env, msg) {
     return;
   }
 
-  if (cmd === '/话' || cmd === '/hua') {
+  if (cmd === '/say') {
     if (!isAdmin) return;
     const msg = args.join(' ').trim();
     if (!msg) {
