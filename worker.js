@@ -492,8 +492,8 @@ function voteKill(rows) {
          + Math.round(50 * (100 - h50) / 100);
   };
   // 三指标搜索胜率最高：180 期窗口 + 前 15 组 + 等权（胜率 82.6% ｜ 连中 24 期 ｜ 连挂 2 期）
-  // 1000期10万组搜索最优：70 期窗口 + 前 3 组 + hi8（全期 80.7% ｜ 近50 86% ｜ 连中 32 ｜ 连挂 3）
-  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 70), miss: missOf(a) }));
+  // 加拿大28 搜索最优：60 期窗口 + 前 3 组 + 等权（全期 79.2% ｜ 近20 90% ｜ 近50 84% ｜ 连挂 3）
+  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 60), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
 
   // ★ 自适应扩池：10 组里若多组近期失效，就扩到 14/20 组分散风险
@@ -521,10 +521,7 @@ function voteKill(rows) {
   if (!pool.length) pool = TOP100.slice(0, poolSize).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
-    const hits = Math.max(item.h * 70, 1);         // 70 期命中数
-    let h8 = hits;
-    for (let k = 0; k < 7; k++) h8 *= hits;         // hi8: 八次方
-    tally[A4[ex]] += h8;
+    tally[A4[ex]] += 1;                              // eq: 等权（每组一票）
   }
   if (fallback) voteKill._fallback = fallback;      // 记录降级状态
   else voteKill._fallback = '';
