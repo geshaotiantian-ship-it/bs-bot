@@ -618,12 +618,12 @@ function voteKill(rows) {
   };
   // 三指标搜索胜率最高：180 期窗口 + 前 15 组 + 等权（胜率 82.6% ｜ 连中 24 期 ｜ 连挂 2 期）
   // 100万组搜索最优（中国28）：677 期窗口 + 前 32 组 + 等权（全期 82.1% ｜ 近50 92% ｜ 连中 33 ｜ 连挂 3）
-  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 746), miss: missOf(a) }));
+  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 864), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
 
   // ★ 自适应扩池：10 组里若多组近期失效，就扩到 14/20 组分散风险
   //   实测触发率 1.75%（400期样本），不会频繁漂移
-  let poolSize = 73;
+  let poolSize = 76;
   let fallback = '';
   try {
     const topN = scored.slice(0, 10);
@@ -632,11 +632,12 @@ function voteKill(rows) {
       const recent = backtest(it.a, rows, 8);   // 最近 8 期命中率
       if (recent < 0.5) dead++;                 // 低于 50% 视为失效
     }
-    if (dead >= 4) {
-      poolSize = 20;                            // 4 组以上失效 → 扩到 20 组
+    // ★ 只扩大不缩小（poolSize=73 时触发会把 73 缩成 14/20，破坏配置）
+    if (dead >= 4 && poolSize < 20) {
+      poolSize = 20;
       fallback = '扩池20';
-    } else if (dead >= 3) {
-      poolSize = 14;                            // 3 组失效 → 扩到 14 组
+    } else if (dead >= 3 && poolSize < 14) {
+      poolSize = 14;
       fallback = '扩池14';
     }
   } catch (e) {}
@@ -646,10 +647,8 @@ function voteKill(rows) {
   if (!pool.length) pool = TOP100.slice(0, poolSize).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
-    const hits = Math.max(item.h * 746, 1);         // 746 期命中数
-    let w10 = 1;
-    for (let k = 0; k < 10; k++) w10 *= hits;        // x10: 十次方
-    tally[A4[ex]] += w10;
+    const hits = Math.max(item.h * 864, 1);         // 864 期命中数
+    tally[A4[ex]] += 1 / hits;                    // inv: 倒数
   }
   if (fallback) voteKill._fallback = fallback;      // 记录降级状态
   else voteKill._fallback = '';
@@ -1697,10 +1696,10 @@ async function pushAllInner(env, T0, LOG) {
 
   // ★ 推送锁（CAS 式：写入后重读验证，谁的值还在谁推）
   // ① 内存锁：同实例内 90 秒
-  if (memLockQh === latest.p && (Date.now() - memLockTs) < 90000) return 'memlocked';
+  if (memLockQh === latest.p && (Date.now() - memLockTs) < 250000) return 'memlocked';
   // ② 已有锁就退出
   const plock = users._lock || {};
-  if (plock.qh === latest.p && (Date.now() - (plock.ts || 0)) < 150000) return 'locked';
+  if (plock.qh === latest.p && (Date.now() - (plock.ts || 0)) < 250000) return 'locked';
 
   // ③ 抢占：用时间戳当票据
   memLockQh = latest.p;

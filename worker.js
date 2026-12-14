@@ -533,13 +533,13 @@ function voteKill(rows) {
          + Math.round(50 * (100 - h50) / 100);
   };
   // 三指标搜索胜率最高：180 期窗口 + 前 15 组 + 等权（胜率 82.6% ｜ 连中 24 期 ｜ 连挂 2 期）
-  // 100万组搜索最优（加拿大28）：907 期窗口 + 前 5 组 + m2_0.5a（全期 79.0% ｜ 连中 35 ｜ 连挂 3）
-  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 907), miss: missOf(a) }));
+  // 修正口径 100万组搜索最优（加拿大28）：22 期窗口 + 前 12 组 + 等权（全期 76.4% ｜ 近100 87% ｜ 连挂 3）
+  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 22), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
 
   // ★ 自适应扩池：10 组里若多组近期失效，就扩到 14/20 组分散风险
   //   实测触发率 1.75%（400期样本），不会频繁漂移
-  let poolSize = 5;
+  let poolSize = 12;
   let fallback = '';
   try {
     const topN = scored.slice(0, 10);
@@ -562,10 +562,7 @@ function voteKill(rows) {
   if (!pool.length) pool = TOP100.slice(0, poolSize).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
-    const hits = Math.max(item.h * 907, 1);         // 907 期命中数
-    const ln = 1 / (1 + item.miss);                  // 挂数惩罚
-    const acc = (item.a.acc || 90) / 100;
-    tally[A4[ex]] += hits * hits * Math.sqrt(ln) * acc;  // m2_0.5a: x² × ln^0.5 × acc
+    tally[A4[ex]] += 1;                              // eq: 等权
   }
   if (fallback) voteKill._fallback = fallback;      // 记录降级状态
   else voteKill._fallback = '';
@@ -1639,10 +1636,10 @@ async function pushAllInner(env, T0, LOG) {
 
   // ★ 推送锁（CAS 式：写入后重读验证，谁的值还在谁推）
   // ① 内存锁：同实例内 90 秒
-  if (memLockQh === latest.p && (Date.now() - memLockTs) < 90000) return 'memlocked';
+  if (memLockQh === latest.p && (Date.now() - memLockTs) < 250000) return 'memlocked';
   // ② 已有锁就退出
   const plock = users._lock || {};
-  if (plock.qh === latest.p && (Date.now() - (plock.ts || 0)) < 150000) return 'locked';
+  if (plock.qh === latest.p && (Date.now() - (plock.ts || 0)) < 250000) return 'locked';
 
   // ③ 抢占：用时间戳当票据
   memLockQh = latest.p;
