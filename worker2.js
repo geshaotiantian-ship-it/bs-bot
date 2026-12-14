@@ -1989,7 +1989,7 @@ export default {
       if (k2 !== expect2) return new Response('forbidden', { status: 403 });
       // 诊断：直接跑 voteKill 看结果
       try {
-        const rows = await fetchRows(500);
+        const rows = await fetchRows(1000);
         const v = voteKill(rows);
         const info = {
           rows: rows.length,
