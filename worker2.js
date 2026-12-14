@@ -556,34 +556,7 @@ async function fetchRows(limit) {
         return { p: Number(x.qh), a: p[0], b: p[1], c: p[2], s, ab: p[0] + p[1] };
       }).filter(Boolean)
     },
-    {
-      // 备1：旧数据源
-      url: `https://jnd28.pw/api/kj?limit=${n}`,
-      parse: j => (j.data || []).map(x => {
-        const p = String(x.pc28 || '').split('+').map(Number);
-        if (p.length !== 3 || isNaN(p[0])) return null;
-        const s = (x.he === undefined || x.he === null) ? p[0] + p[1] + p[2] : Number(x.he);
-        return { p: Number(x.qh), a: p[0], b: p[1], c: p[2], s, ab: p[0] + p[1] };
-      }).filter(Boolean)
-    },
-    {
-      url: `https://pc28.help/api/kj.json?nbr=${n}`,
-      parse: j => (j.data || []).map(x => {
-        const p = String(x.number || '').split('+').map(Number);
-        if (p.length !== 3 || isNaN(p[0])) return null;
-        const s = Number(x.num);
-        return { p: Number(x.nbr), a: p[0], b: p[1], c: p[2], s: isNaN(s) ? p[0]+p[1]+p[2] : s, ab: p[0] + p[1] };
-      }).filter(Boolean)
-    },
-    {
-      url: `https://kj.pc28.im/api/kj.json?nbr=${n}`,
-      parse: j => (j.data || []).map(x => {
-        const p = Array.isArray(x.parts) ? x.parts : String(x.number || '').split('+').map(Number);
-        if (p.length !== 3 || isNaN(p[0])) return null;
-        const s = Number(x.sum !== undefined ? x.sum : x.num);
-        return { p: Number(x.nbr || x.issue), a: p[0], b: p[1], c: p[2], s: isNaN(s) ? p[0]+p[1]+p[2] : s, ab: p[0] + p[1] };
-      }).filter(Boolean)
-    }
+    // 100万组搜索最优（中国28）：746 期窗口 + 前 73 组 + x10（全期 85.7% ｜ 连中 31 ｜ 连挂 2）
   ];
 
   for (const src of sources) {
@@ -645,12 +618,12 @@ function voteKill(rows) {
   };
   // 三指标搜索胜率最高：180 期窗口 + 前 15 组 + 等权（胜率 82.6% ｜ 连中 24 期 ｜ 连挂 2 期）
   // 100万组搜索最优（中国28）：677 期窗口 + 前 32 组 + 等权（全期 82.1% ｜ 近50 92% ｜ 连中 33 ｜ 连挂 3）
-  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 677), miss: missOf(a) }));
+  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 746), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
 
   // ★ 自适应扩池：10 组里若多组近期失效，就扩到 14/20 组分散风险
   //   实测触发率 1.75%（400期样本），不会频繁漂移
-  let poolSize = 32;
+  let poolSize = 73;
   let fallback = '';
   try {
     const topN = scored.slice(0, 10);
@@ -673,7 +646,10 @@ function voteKill(rows) {
   if (!pool.length) pool = TOP100.slice(0, poolSize).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
-    tally[A4[ex]] += 1;                              // eq: 等权
+    const hits = Math.max(item.h * 746, 1);         // 746 期命中数
+    let w10 = 1;
+    for (let k = 0; k < 10; k++) w10 *= hits;        // x10: 十次方
+    tally[A4[ex]] += w10;
   }
   if (fallback) voteKill._fallback = fallback;      // 记录降级状态
   else voteKill._fallback = '';
@@ -1059,7 +1035,7 @@ async function handle(env, msg) {
   // ===== 遗漏查询 =====
   if (cmd === '/yl' || cmd === '/遗漏') {
     try {
-      const r = await fetch('https://jnd28.pw/api/yl?_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const r = await fetch('https://api.jnd.xn--fiqs8s/api/yl?_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
       const j = await r.json();
       const d = j.data || {};
       const arr = Object.entries(d).map(([k, v]) => [parseInt(k), v]).filter(x => !isNaN(x[0]));
@@ -1087,7 +1063,7 @@ async function handle(env, msg) {
       return;
     }
     try {
-      const r = await fetch('https://jnd28.pw/api/yl?_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const r = await fetch('https://api.jnd.xn--fiqs8s/api/yl?_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
       const j = await r.json();
       const d = j.data || {};
       const n = d[String(want).padStart(2, '0')];
@@ -1105,7 +1081,7 @@ async function handle(env, msg) {
   // ===== 龙虎循环 =====
   if (cmd === '/zl' || cmd === '/龙虎') {
     try {
-      const r = await fetch('https://jnd28.pw/api/zl?_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const r = await fetch('https://api.jnd.xn--fiqs8s/api/zl?_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
       const j = await r.json();
       const d = (j.data || []).slice(0, 8);
       if (!d.length) { await send(cid, '暂无数据'); return; }
@@ -1123,7 +1099,7 @@ async function handle(env, msg) {
   // ===== 今日统计 =====
   if (cmd === '/tj' || cmd === '/今日') {
     try {
-      const r = await fetch('https://jnd28.pw/api/tj?_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const r = await fetch('https://api.jnd.xn--fiqs8s/api/tj?_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
       const j = await r.json();
       const d = j.data || {};
       const arr = Object.entries(d).map(([k, v]) => [parseInt(k), v]).filter(x => !isNaN(x[0]));
@@ -1143,7 +1119,7 @@ async function handle(env, msg) {
   // ===== 遗漏最久的和值推荐 =====
   if (cmd === '/yltop' || cmd === '/看漏') {
     try {
-      const r = await fetch('https://jnd28.pw/api/yl?_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const r = await fetch('https://api.jnd.xn--fiqs8s/api/yl?_=' + Date.now(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
       const j = await r.json();
       const d = j.data || {};
       const arr = Object.entries(d).map(([k, v]) => [parseInt(k), v]).filter(x => !isNaN(x[0]))
