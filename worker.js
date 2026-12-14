@@ -889,6 +889,16 @@ async function handle(env, msg) {
     }
     users[uid] = Object.assign({}, me || {}, { stats: {}, pending: null });
     await kvPut(env, 'USERS', 'all', users);
+    // ★ 竞态保护：pushAll 可能刚读旧数据、后写回，把清零覆盖掉 → 等它落盘后复查再清
+    for (let ri = 0; ri < 5; ri++) {
+      await new Promise(r => setTimeout(r, 700));
+      const chk = await kvGet(env, 'USERS', 'all', {});
+      const cu = chk[uid];
+      if (cu && cu.stats && (cu.stats.total || 0) > 0) {
+        chk[uid] = Object.assign({}, cu, { stats: {}, pending: null });
+        await kvPut(env, 'USERS', 'all', chk);
+      } else break;
+    }
     await send(cid, '✅ 战绩已清零\n从下一期开奖重新开始计算');
     return;
   }
