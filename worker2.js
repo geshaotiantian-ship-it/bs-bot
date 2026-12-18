@@ -602,6 +602,9 @@ async function algoByRank(env, rank) {
 
 // 100 组加权投票 → 综合杀组
 let poolSize_global = 0;
+// ★ 当前投票配置（唯一来源：voteKill、/ver、用户提示都读这里）
+const CFG = { win: 784, pool: 17, w: 'm3_0.5a' };
+
 function voteKill(rows) {
   if (!rows || rows.length < 2) return { kill: '大单', pct: {'小双':25,'小单':25,'大双':25,'大单':25}, poolSize: 0, tie: false, topVotes: 0 };
   const last = rows[rows.length - 1];
@@ -618,12 +621,12 @@ function voteKill(rows) {
   };
   // 三指标搜索胜率最高：180 期窗口 + 前 15 组 + 等权（胜率 82.6% ｜ 连中 24 期 ｜ 连挂 2 期）
   // 100万组搜索最优（中国28）：677 期窗口 + 前 32 组 + 等权（全期 82.1% ｜ 近50 92% ｜ 连中 33 ｜ 连挂 3）
-  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, 784), miss: missOf(a) }));
+  const scored = TOP100.map(a => ({ a, h: backtest(a, rows, CFG.win), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
 
   // ★ 自适应扩池：10 组里若多组近期失效，就扩到 14/20 组分散风险
   //   实测触发率 1.75%（400期样本），不会频繁漂移
-  let poolSize = 17;
+  let poolSize = CFG.pool;
   let fallback = '';
   try {
     const topN = scored.slice(0, 10);
@@ -647,7 +650,7 @@ function voteKill(rows) {
   if (!pool.length) pool = TOP100.slice(0, poolSize).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
-    const hits = Math.max(item.h * 784, 1);         // 784 期命中数
+    const hits = Math.max(item.h * CFG.win, 1);         // 784 期命中数
     const ln = 1 / (1 + item.miss);                  // 挂数惩罚
     const acc = (item.a.acc || 90) / 100;
     tally[A4[ex]] += hits * hits * hits * Math.sqrt(ln) * acc;   // m3_0.5a
@@ -961,8 +964,8 @@ async function handle(env, msg) {
     users[uid] = Object.assign({}, me || {}, { stats: {}, pending: null });
     await kvPut(env, 'USERS', 'all', users);
     // ★ 竞态保护：pushAll 可能刚读旧数据、后写回，把清零覆盖掉 → 等它落盘后复查再清
-    for (let ri = 0; ri < 5; ri++) {
-      await new Promise(r => setTimeout(r, 700));
+    for (let ri = 0; ri < 12; ri++) {
+      await new Promise(r => setTimeout(r, 750));
       const chk = await kvGet(env, 'USERS', 'all', {});
       const cu = chk[uid];
       if (cu && cu.stats && (cu.stats.total || 0) > 0) {
@@ -991,7 +994,7 @@ async function handle(env, msg) {
       pending: keepPending || { qh: predV.qh, kill: predV.kill, combo: predV.combo, codes: predV.codes }
     });
     await kvPut(env, 'USERS', 'all', users);
-    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 170 期最优的 15 组」投票出结果。\n想换回单组：/top8 点数字。');
+    await send(cid, '✅ 已切换到「权重扫描」模式\n之后 /now、/baoshu 都按「最近 ' + CFG.win + ' 期表现最好的 ' + CFG.pool + ' 组」加权投票出结果。\n想换回单组：/top8 点数字。');
     return;
   }
 
@@ -2000,8 +2003,8 @@ export default {
       // 诊断：返回实际运行的配置
       const info = {
         poolSize: poolSize_global,
-        window: 'dynamic',      // 实际窗口在 voteKill 里，这里仅标记
-        weight: 'dynamic',
+        window: CFG.win,
+        weight: CFG.w,
         params: TOP100.length,
         hasAb: typeof TOP100[0] === 'object' && 'ab' in (fetchRows.cachedRows ? fetchRows.cachedRows[0] : {}),
         codeHash: (() => {
@@ -2010,7 +2013,7 @@ export default {
           for (let i = 0; i < fn.length; i++) { h = ((h << 5) - h + fn.charCodeAt(i)) | 0; }
           return h;
         })(),
-        version: '170/15/hi8'
+        version: CFG.win + '/' + CFG.pool + '/' + CFG.w
       };
       return new Response(JSON.stringify(info, null, 2), { headers: { 'Content-Type': 'application/json' } });
     }
