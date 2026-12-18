@@ -705,6 +705,23 @@ async function buildPred(env, rank) {
     }
   } catch (e) {}
 
+  // ★ 答案锁（新）：pushAll 把本期答案并进 USERS 的同一次写入，读它即可
+  if (rank === 0) {
+    try {
+      const us = await kvGet(env, 'USERS', 'all', {});
+      const ans = us && us._ans;
+      if (ans && Number(ans.qh) === Number(qh) && ans.kill) {
+        const { combo, codes } = codesFor(ans.kill, last);
+        const nums = [];
+        combo.forEach(c => nums.push(...codes[c]));
+        nums.sort((a, b) => a - b);
+        return { qh, kill: ans.kill, combo, codes, nums, last, pick: rank || 1,
+                 votePct: ans.votePct || null, votePool: ans.votePool || 0,
+                 voteTie: false, voteTopVotes: ans.voteTopVotes || 0 };
+      }
+    } catch (e) {}
+  }
+
   let kill, votePct = null, votePool = 0, voteTie = false, voteTopVotes = 0;
   if (rank === 0) {
     const v = voteKill(rows);        // 0 = 权重投票模式
@@ -722,19 +739,15 @@ async function buildPred(env, rank) {
   combo.forEach(c => nums.push(...codes[c]));
   nums.sort((a, b) => a - b);
 
-  // ★ 真正的答案锁定：一旦本期有答案，永远沿用，绝不覆盖
-  //    （配置变更不能改变已经发出去的答案）
+  // ★ 旧 STATS 锁若已存在仍沿用；但不再单独写 STATS
+  //    （答案锁改由 pushAll 随 USERS 一次写入 → 每期少 1 次 KV 写）
   try {
     const prev = await kvGet(env, 'STATS', ck, null);
     if (prev && prev.kill) {
-      // 已有答案 → 无论如何都沿用（保证同期一致）
       kill = prev.kill;
       votePct = prev.votePct || votePct;
       votePool = prev.votePool || votePool;
       voteTopVotes = prev.voteTopVotes || voteTopVotes;
-    } else {
-      // 首次 → 写入锁定
-      await kvPut(env, 'STATS', ck, { kill, votePct, votePool, voteTopVotes, at: Date.now() });
     }
   } catch (e) {}
 
@@ -1726,6 +1739,11 @@ async function pushAllInner(env, T0, LOG) {
   let prePred = null;
   try { prePred = await buildPred(env, 0); } catch (e) {}
   const targetQh = prePred ? prePred.qh : (latest.p + 1);
+  // ★ 答案锁随这次 USERS 写入一起落盘（不再单独写 STATS）
+  if (prePred) {
+    users._ans = { qh: prePred.qh, kill: prePred.kill, votePct: prePred.votePct || null,
+                   votePool: prePred.votePool || 0, voteTopVotes: prePred.voteTopVotes || 0 };
+  }
 
   // ★ 结算上期 + 记本期 pending（全在内存，一次写入）
   let judgedPre = 0;
@@ -1895,7 +1913,7 @@ export default {
       } catch (e) { out.predErr = String(e).slice(0, 120); }
       try {
         const users = await kvGet(env, 'USERS', 'all', {});
-        out.users = Object.keys(users).map(k => ({
+        out.users = Object.keys(users).filter(k => !k.startsWith('_')).map(k => ({
           id: k, rep: users[k].reporting, exp: users[k].expire,
           left: daysLeft(users[k].expire), last: users[k].lastPush
         }));
