@@ -519,7 +519,7 @@ async function algoByRank(env, rank) {
 // 100 组加权投票 → 综合杀组
 let poolSize_global = 0;
 // ★ 当前投票配置（唯一来源：voteKill、/ver、用户提示都读这里）
-const CFG = { win: 307, pool: 65, w: 'x6.5' };
+const CFG = { win: 10, pool: 17, w: 'm1_2' };
 
 function voteKill(rows) {
   if (!rows || rows.length < 2) return { kill: '大单', pct: {'小双':25,'小单':25,'大双':25,'大单':25}, poolSize: 0, tie: false, topVotes: 0 };
@@ -536,7 +536,7 @@ function voteKill(rows) {
          + Math.round(50 * (100 - h50) / 100);
   };
   // 三指标搜索胜率最高：180 期窗口 + 前 15 组 + 等权（胜率 82.6% ｜ 连中 24 期 ｜ 连挂 2 期）
-  // 修正口径 100万组搜索最优（加拿大28）：22 期窗口 + 前 12 组 + 等权（全期 76.4% ｜ 近100 87% ｜ 连挂 3）
+  // 最近500期搜索最优（加拿大28）：10 期窗口 + 前 17 组 + m1_2（近500期 79.8% 399/500 ｜ 连中21 连挂3）
   const scored = TOP100.map(a => ({ a, h: backtest(a, rows, CFG.win), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
 
@@ -565,8 +565,9 @@ function voteKill(rows) {
   if (!pool.length) pool = TOP100.slice(0, poolSize).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
-    const hits = Math.max(item.h * CFG.win, 1);          // 307 期命中数
-    tally[A4[ex]] += Math.pow(hits, 6.5);            // x6.5: 6.5 次方
+    const hits = Math.max(item.h * CFG.win, 1);          // 10 期命中数
+    const ln = 1 / (1 + item.miss);                      // 挂数惩罚
+    tally[A4[ex]] += hits * ln * ln;                     // m1_2: x × ln²
   }
   if (fallback) voteKill._fallback = fallback;      // 记录降级状态
   else voteKill._fallback = '';
