@@ -556,7 +556,7 @@ async function fetchRows(limit) {
         return { p: Number(x.qh), a: p[0], b: p[1], c: p[2], s, ab: p[0] + p[1] };
       }).filter(Boolean)
     },
-    // 100万组搜索最优（中国28）：746 期窗口 + 前 73 组 + x10（全期 85.7% ｜ 连中 31 ｜ 连挂 2）
+    // 最近500期搜索最优（中国28）：358 期窗口 + 前 34 组 + x9.5（近500期 79.0% ｜ 连中27 连挂3 ｜ 全期77.4%）
   ];
 
   for (const src of sources) {
@@ -603,7 +603,7 @@ async function algoByRank(env, rank) {
 // 100 组加权投票 → 综合杀组
 let poolSize_global = 0;
 // ★ 当前投票配置（唯一来源：voteKill、/ver、用户提示都读这里）
-const CFG = { win: 784, pool: 17, w: 'm3_0.5a' };
+const CFG = { win: 358, pool: 34, w: 'x9.5' };
 
 function voteKill(rows) {
   if (!rows || rows.length < 2) return { kill: '大单', pct: {'小双':25,'小单':25,'大双':25,'大单':25}, poolSize: 0, tie: false, topVotes: 0 };
@@ -646,14 +646,12 @@ function voteKill(rows) {
   } catch (e) {}
 
   poolSize_global = poolSize;
-  let pool = scored.slice(0, Math.max(poolSize, 10));
+  let pool = scored.slice(0, poolSize);
   if (!pool.length) pool = TOP100.slice(0, poolSize).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
-    const hits = Math.max(item.h * CFG.win, 1);         // 784 期命中数
-    const ln = 1 / (1 + item.miss);                  // 挂数惩罚
-    const acc = (item.a.acc || 90) / 100;
-    tally[A4[ex]] += hits * hits * hits * Math.sqrt(ln) * acc;   // m3_0.5a
+    const hits = Math.max(item.h * CFG.win, 1);         // 358 期命中数
+    tally[A4[ex]] += Math.pow(hits, 9.5);            // x9.5: 9.5 次方
   }
   if (fallback) voteKill._fallback = fallback;      // 记录降级状态
   else voteKill._fallback = '';
