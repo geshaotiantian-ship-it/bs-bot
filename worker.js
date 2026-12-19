@@ -519,7 +519,7 @@ async function algoByRank(env, rank) {
 // 100 组加权投票 → 综合杀组
 let poolSize_global = 0;
 // ★ 当前投票配置（唯一来源：voteKill、/ver、用户提示都读这里）
-const CFG = { win: 359, pool: 85, w: 'inv2' };
+const CFG = { win: 342, pool: 9, w: 'inv' };
 
 function voteKill(rows) {
   if (!rows || rows.length < 2) return { kill: '大单', pct: {'小双':25,'小单':25,'大双':25,'大单':25}, poolSize: 0, tie: false, topVotes: 0 };
@@ -536,7 +536,7 @@ function voteKill(rows) {
          + Math.round(50 * (100 - h50) / 100);
   };
   // 三指标搜索胜率最高：180 期窗口 + 前 15 组 + 等权（胜率 82.6% ｜ 连中 24 期 ｜ 连挂 2 期）
-  // 最近63期+500期复核（加拿大28）：416 期窗口 + 前 62 组 + m3_0.5（近63期 84.1% ｜ 近500期 80.4% ｜ 连中35 连挂3）
+  // 全期8段最稳（加拿大28，87万组搜索）：342 期窗口 + 前 9 组 + inv（全期76.5% 最差段74.4% 近63期79.4% 连挂3）
   const scored = TOP100.map(a => ({ a, h: backtest(a, rows, CFG.win), miss: missOf(a) }));
   scored.sort((x, y) => y.h - x.h);
 
