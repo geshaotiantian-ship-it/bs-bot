@@ -556,7 +556,7 @@ async function fetchRows(limit) {
         return { p: Number(x.qh), a: p[0], b: p[1], c: p[2], s, ab: p[0] + p[1] };
       }).filter(Boolean)
     },
-    // 12-25 公平重扫（中国28，统一从第500期评估）：291 期窗口 + 前 6 组 + inv（全期79.2% 最差段77.4% 近63期82.5% 连中28 连挂3）
+    // 12-25 最近500期最优（中国28）：47 期窗口 + 前 8 组 + inv（近500期80.0% 最差段75.8% 连中28 连挂3）
   ];
 
   for (const src of sources) {
@@ -603,7 +603,7 @@ async function algoByRank(env, rank) {
 // 100 组加权投票 → 综合杀组
 let poolSize_global = 0;
 // ★ 当前投票配置（唯一来源：voteKill、/ver、用户提示都读这里）
-const CFG = { win: 291, pool: 6, w: 'inv' };
+const CFG = { win: 47, pool: 8, w: 'inv' };
 
 function voteKill(rows) {
   if (!rows || rows.length < 2) return { kill: '大单', pct: {'小双':25,'小单':25,'大双':25,'大单':25}, poolSize: 0, tie: false, topVotes: 0 };
@@ -650,7 +650,7 @@ function voteKill(rows) {
   if (!pool.length) pool = TOP100.slice(0, poolSize).map(a => ({ a, h: 0.5, miss: 4 }));
   for (const item of pool) {
     const ex = exclPair(item.a, last.p + 1, last);
-    const hits = Math.max(item.h * CFG.win, 1);         // 291 期命中数
+    const hits = Math.max(item.h * CFG.win, 1);         // 47 期命中数
     tally[A4[ex]] += 1 / hits;                        // inv: 倒数
   }
   if (fallback) voteKill._fallback = fallback;      // 记录降级状态
